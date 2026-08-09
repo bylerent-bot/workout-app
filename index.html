@@ -570,6 +570,7 @@ function render(){
     app.innerHTML=connectBanner()+fuelStrip()+sealCard('Today',`<button class="btn accent" onclick="reveal()">PRESS START</button>`)+adhocCard();
     return;
   }
+  const idx=ALLSESS.indexOf(S);
   const snum=String(idx+1).padStart(3,'0');
   // ---- workout mode: one dominant exercise, everything else collapses to receipt lines ----
   const btotal=b=>(b.type==='timed'||b.type==='measure'||b.type==='check')?1:b.sets;
