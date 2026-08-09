@@ -282,6 +282,15 @@ export default {
       await blobPut(env, 'sessions:' + body.pid, { sessions: body.sessions, published: Date.now() });
       return json({ ok: true, count: body.sessions.length });
     }
+    // coach read-back of any player's published queue — publishes were WRITE-ONLY before
+    // this, so every edit risked clobbering a queue nobody could see (bit us 8/9)
+    if (path === '/admin/sessions' && req.method === 'GET') {
+      if (!admin) return json({ error: 'forbidden' }, 403);
+      const qpid = url.searchParams.get('pid');
+      if (!qpid) return json({ error: 'need ?pid=' }, 400);
+      const blob = await blobGet(env, 'sessions:' + qpid, null);
+      return json(blob || { sessions: null });
+    }
 
     // ---- logs ----
     if (req.method === 'POST' && path === '/log') {
