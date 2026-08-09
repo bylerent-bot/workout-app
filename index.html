@@ -313,6 +313,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeUrl=u=>{try{const x=new URL(u);return x.protocol==='https:'?x.href:null}catch(e){return null}};
 const MONTHS=['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'];
+const DAYS=['SUN','MON','TUE','WED','THU','FRI','SAT'];
 const store={
   get k(){return 'wlog'},
   // corruption guard: every save keeps a second copy; a mangled wlog falls back to it
@@ -827,6 +828,10 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){
   // iOS keeps a suspended PWA alive across midnight — a player resumed on a NEW local day re-picks
   const o=j('offer',null);
   if(!me().admin&&o&&o.d!==today())init();
+  // iOS also freezes the feedback polls on background — restart any with work still queued
+  // (suggest picks that landed while suspended were otherwise never fetched; 8/8 bit Patrick)
+  if(j('suggestq',[]).length)pollSuggest();
+  if(j('mealq',[]).length)pollMeals();
 }});
 let autoT=null;
 function autoSync(){ /* auto-save to the vault pipe ~90s after the last logged set — no button needed */
@@ -1673,9 +1678,13 @@ function suggestBox(){
   const s=j('suggest',null);
   const pending=j('suggestq',[]).length;
   let h='';
-  if(pending)h+=`<div class="label" style="margin-top:12px">SCOUTING NEARBY PROTEIN — PICKS LAND IN ~3 MIN…</div>`;
-  if(s&&s.date===today()){
-    h+=`<div class="cuebox"><b>NEAR ${esc((s.where||'YOU').toUpperCase())}</b>`+
+  if(pending)h+=`<div class="label" style="margin-top:12px">SCOUTING NEARBY PROTEIN — PICKS LAND IN ~5 MIN…</div>`;
+  // show the LATEST picks even from a prior day (feedback that landed after the app was
+  // backgrounded used to be consumed then hidden by a date gate — never seen; 8/8 bit Patrick)
+  if(s){
+    const d=new Date((s.date||today())+'T12:00');
+    const tag=s.date===today()?'':` <span class="label" style="color:var(--dim)">FROM ${DAYS[d.getDay()]} ${d.getMonth()+1}/${d.getDate()}</span>`;
+    h+=`<div class="cuebox"><b>NEAR ${esc((s.where||'YOU').toUpperCase())}</b>${tag}`+
       (s.picks||[]).map(p=>`<div style="margin-top:10px"><span class="head" style="font-size:15px">${esc(p.spot)}</span> — ${esc(p.order)} <span class="num" style="color:var(--ox)">~${esc(p.protein_g)}G</span></div>`).join('')+`</div>`;
   }
   return h;
