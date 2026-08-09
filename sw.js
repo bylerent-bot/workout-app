@@ -1,4 +1,4 @@
-const CACHE = 'train-v52';
+const CACHE = 'train-v53';
 const ASSETS = ['.', 'index.html', 'manifest.json', 'icon.png', 'icon-512.png', 'icon-180.png',
   'data/sessions.json', 'data/equipment.json',
   'game/scoring.js', 'game/benchmarks.js',

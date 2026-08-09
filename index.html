@@ -437,14 +437,14 @@ async function init(){
   else{ALLSESS=[]; if(cfg()&&!me().admin)awaitingCoach=true; else loadFailed=true}
   await restoreFromServer();
   await mergeServerAdhoc();
-  S=me().admin?(ALLSESS.find(s=>!(log[s.id]&&log[s.id].completed))||null):pickPlayerSession();
+  S=pickDailySession();
   flushOutbox();
   route();
 }
-/* players get a FRESH workout each local day (Patrick's call, 8/7 — Mike): the day's pick
-   holds all day (completed → DONE screen stays up); an unfinished session rolls to the
-   BACK of the line at the next day instead of repeating. Admin keeps roll-forward. */
-function pickPlayerSession(){
+/* EVERYONE gets a FRESH workout each local day (Patrick 8/7 for players, 8/9 for himself):
+   the day's pick holds all day (completed → DONE screen stays up); an unfinished session
+   rolls to the BACK of the line at the next day instead of repeating. */
+function pickDailySession(){
   // identity unresolved / intake pending: show first-uncompleted, burn no rotation slot
   if(obNeeded())return ALLSESS.find(s=>!(log[s.id]&&log[s.id].completed))||null;
   // ONE programmed session a day: anything completed TODAY (local) holds the DONE screen,
@@ -545,8 +545,8 @@ function connect(){
 
 /* ---------- TODAY ---------- */
 function sealCard(kicker,btn){
-  // players' rotated pick is for TODAY whatever the session's authored date says
-  const d=me().admin?new Date(S.date+'T12:00'):new Date();
+  // the rotated pick is for TODAY whatever the session's authored date says
+  const d=new Date();
   return `<div class="sealwrap">
     <div class="label">${kicker}</div>
     <div class="seal">
@@ -566,20 +566,6 @@ function render(){
     :`<div class="sealwrap"><div class="seal"><div class="mon">Coach is building the next round</div><hr class="dotted"><div class="label">Nothing queued. Enjoy it — it won't last.</div></div></div>`)+adhocCard();return}
   const L=log[S.id]||(log[S.id]={revealed:false,blocks:{},completed:false});
   if(L.completed)return renderDone();
-  const idx=ALLSESS.indexOf(S);
-  const prev=idx>0?log[ALLSESS[idx-1].id]:null;
-  if(me().admin&&prev&&prev.completedAt&&prev.completedAt.slice(0,10)===today()){
-    app.innerHTML=connectBanner()+fuelStrip()+`<div class="sealwrap">
-      <div class="poster num">DONE</div>
-      <hr class="rule">
-      <div class="head" style="color:var(--ox);font-size:20px">Recovery required</div>
-      <p style="color:var(--dim)">Next round unlocks tomorrow. Protein and sleep are the workout now — don't fuck with the recovery.</p></div>`+adhocCard()+requestsCard();
-    return;
-  }
-  if(me().admin && !L.revealed && today()<S.date){
-    app.innerHTML=connectBanner()+fuelStrip()+sealCard('Sealed','')+adhocCard();
-    return;
-  }
   if(!L.revealed){
     app.innerHTML=connectBanner()+fuelStrip()+sealCard('Today',`<button class="btn accent" onclick="reveal()">PRESS START</button>`)+adhocCard();
     return;
@@ -825,9 +811,9 @@ async function flushOutbox(depth=0){
 addEventListener('online',flushOutbox);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){
   flushOutbox();
-  // iOS keeps a suspended PWA alive across midnight — a player resumed on a NEW local day re-picks
+  // iOS keeps a suspended PWA alive across midnight — resumed on a NEW local day, re-pick
   const o=j('offer',null);
-  if(!me().admin&&o&&o.d!==today())init();
+  if(o&&o.d!==today())init();
   // iOS also freezes the feedback polls on background — restart any with work still queued
   // (suggest picks that landed while suspended were otherwise never fetched; 8/8 bit Patrick)
   if(j('suggestq',[]).length)pollSuggest();
