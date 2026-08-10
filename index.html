@@ -439,6 +439,7 @@ async function init(){
   await mergeServerAdhoc();
   S=pickDailySession();
   flushOutbox();
+  if(j('classq',[]).length){checkClassQueue().then(ch=>{if(ch&&view==='today')route()});pollClass()}
   route();
 }
 /* EVERYONE gets a FRESH workout each local day (Patrick 8/7 for players, 8/9 for himself):
@@ -676,6 +677,9 @@ function adhocCard(){
     <div style="display:flex;gap:10px;align-items:center">
       <input id="adMin" inputmode="numeric" placeholder="MIN" size="4" style="width:88px;flex:none;min-width:0;background:transparent;border:none;border-bottom:2px solid var(--ctrl);color:var(--bone);font-family:var(--fnum);font-weight:900;font-size:22px;text-align:center;outline:none;padding:8px 0">
       <button class="btn small" style="flex:1;margin:0" onclick="logAdhoc()">LOG IT</button></div>
+    <button class="btn small" style="width:100%;margin:12px 0 0" onclick="$('classIn').click()">+ Snap the board — whiteboard / class screenshot</button>
+    <input type="file" id="classIn" accept="image/*" multiple style="display:none" onchange="gotClass(this)">
+    ${j('classq',[]).filter(q=>q.date===today()).map(()=>`<div class="label" style="margin-top:10px">READING THE BOARD — LOGS ITSELF IN ~5 MIN…</div>`).join('')}
     ${list.map(a=>`<div class="statrow"><span>${esc(a.what)}</span><span class="label" style="font-size:11px">${a.min} MIN${a.synced?' · SENT ✓':' · QUEUED'}</span></div>`).join('')}</div>`;
 }
 async function logAdhoc(){
@@ -688,6 +692,75 @@ async function logAdhoc(){
   route();
   await queuePost('adhoc',{sessionId:'adhoc',log:{type:'adhoc-session',date:today(),minutes:min,what}},{store:k,t:what+'|'+min});
   recomputeToday();
+}
+/* class-board screenshot lane — snap the whiteboard / a SugarWOD shot, the coach reads it
+   into an ad-hoc entry (what + minutes) and it scores the day like any outside work */
+async function gotClass(input){
+  const files=[...input.files];if(!files.length)return;
+  const c=cfg();
+  if(!c){alert('Connect first (Today tab) — photo can\'t upload.');return}
+  const [endpoint,token]=c;
+  const note=prompt('Your score / time? (optional)')||'';
+  const group=mkey(`class/${today()}-${Date.now()}`);
+  try{
+    let firstKey=null;
+    for(let i=0;i<files.length;i++){
+      const f=files[i];
+      const key=`${group}/p${i+1}.${fileExt(f,'jpg')}`;
+      const res=await fetch(endpoint+'/upload?key='+encodeURIComponent(key),{method:'POST',
+        headers:{'Authorization':'Bearer '+token,'Content-Type':f.type||'image/jpeg'},body:f});
+      const rj=res.ok?await res.json():null;
+      if(!(rj&&rj.size===f.size))throw new Error('upload failed');
+      if(!firstKey)firstKey=rj.key||key;
+    }
+    if(note){
+      await fetch(endpoint+'/upload?key='+encodeURIComponent(group+'/note.txt'),{method:'POST',
+        headers:{'Authorization':'Bearer '+token,'Content-Type':'text/plain'},body:note});
+    }
+    const q=j('classq',[]);q.push({key:firstKey,date:today()});sv('classq',q);
+    toastMsg('BOARD SENT. COACH IS READING IT.');
+    route();pollClass();
+  }catch(e){alert('Upload failed — try again.')}
+}
+async function checkClassQueue(){
+  const q=j('classq',[]);const c=cfg();
+  if(!q.length||!c)return false;
+  const [endpoint,token]=c;
+  try{
+    const fb=await fetch(endpoint+'/feedback',{headers:{'Authorization':'Bearer '+token}}).then(r=>r.json());
+    let changed=false;const remain=[];
+    for(const it of q){
+      const f=fb[it.key];
+      if(!f){remain.push(it);continue}
+      try{
+        const m=JSON.parse(f.notes.match(/\{.*\}/s)[0]);
+        const min=parseInt(m.minutes)||0,what=(m.what||'').trim();
+        if(min>0&&what){
+          const k='adhoc:'+it.date,list=j(k,[]),t=what+'|'+min;
+          if(!list.some(a=>a.t===t)){
+            list.push({min,what,t,synced:false});sv(k,list);
+            queuePost('adhoc',{sessionId:'adhoc',log:{type:'adhoc-session',date:it.date,minutes:min,what,note:m.note||''}},{store:k,t});
+          }
+          toastMsg(min>=(window.SCORING?SCORING.T.adhocMinMinutes:20)?'BOARD LOGGED. COUNTS AS A SESSION.':'BOARD LOGGED. SHORT OF A SESSION.');
+        }else{
+          // coach couldn't read a workout out of it — drop it, don't poll forever
+          toastMsg(m.note||'COULDN\'T READ THE BOARD — LOG IT BY HAND.');
+        }
+        changed=true;
+      }catch(e){remain.push(it)}
+    }
+    sv('classq',remain);
+    if(changed){recomputeToday();if(view==='today')route()}
+    return changed;
+  }catch(e){return false}
+}
+let classTimer=null;
+function pollClass(){
+  clearInterval(classTimer);
+  classTimer=setInterval(async()=>{
+    if(!j('classq',[]).length){clearInterval(classTimer);return}
+    await checkClassQueue();
+  },20000);
 }
 function requestsCard(){
   const reqs=j('movereqs',[]);
@@ -819,6 +892,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){
   // (suggest picks that landed while suspended were otherwise never fetched; 8/8 bit Patrick)
   if(j('suggestq',[]).length)pollSuggest();
   if(j('mealq',[]).length)pollMeals();
+  if(j('classq',[]).length)pollClass();
 }});
 let autoT=null;
 function autoSync(){ /* auto-save to the vault pipe ~90s after the last logged set — no button needed */
