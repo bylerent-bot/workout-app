@@ -290,7 +290,85 @@
    ]
   },
   {
-   "id": "e1",
+   "id": "t1",
+   "phase": "Phase 2 · Travel — Hotel Iron A (dumbbell full-body)",
+   "date": "2026-08-13",
+   "place": "Capitol Hill Hotel gym — lobby floor, main building, open 24/7",
+   "time": "this evening",
+   "formCue": "Four days off and four hours in the car. Own the eccentric, three seconds down. You are waking the legs up, not burying them — big walking day tomorrow.",
+   "notes": "TRAVEL SWAP for the hotel gym (s9b heavy trap-bar can't run here — it keeps its slot for home). Stimulus: full-body dumbbell hypertrophy, 40-50 min. Compounds 1-2 RIR, isolations 0-1 RIR. SCALE TEST: if set 1 of the split squat doesn't leave 1-2 in the tank at the target reps, fix the load on set 2. Score = loads. PEC GATE HOLDS — nothing here presses, dips, or loads the repair; the row is bench-supported. Confirmed on hand: free weights, benches, treadmills, Peloton bikes, yoga space, towels + water.",
+   "blocks": [
+    {
+     "id": "w",
+     "name": "Correctives + the OWED ankle re-shoot",
+     "detail": "Ankle rocks 2x30s/side, t-spine extensions 2x10, leg swings 10/side. Then 5 min easy treadmill or bike to warm up.\n\nFILM — this closes the item owed since 8/9: knee-to-wall test, BOTH sides, in the yoga space. Say which side out loud on camera, keep the KNEE IN FRAME, shoot from the same angle both times. Last read was ~3.25 in and ~2.625 in, but the sides were unlabeled and the angle moved, so the asymmetry is still unconfirmed.",
+     "type": "check",
+     "sets": 1,
+     "targetReps": null,
+     "targetWeight": null,
+     "film": true,
+     "howto": "https://youtu.be/U7woPNLUT3Q"
+    },
+    {
+     "id": "a",
+     "name": "DB Bulgarian split squat",
+     "detail": "3 x 10-12 per side @ 1-2 RIR. Rear foot on a bench, dumbbell in each hand. Full depth, front knee tracks over the toes. Rest 90s between sides.\n\nFILM set 2, side-on — same restricted-ankle question as the wall test, this is where it shows under load.",
+     "type": "sets",
+     "sets": 3,
+     "targetReps": 12,
+     "targetWeight": null,
+     "film": true,
+     "howto": "https://youtu.be/hPlKPjohFS0"
+    },
+    {
+     "id": "b",
+     "name": "DB Romanian deadlift",
+     "detail": "3 x 10-12 @ 1-2 RIR. Heaviest pair you can hold cleanly. Push the hips back, soft knees, stop where the hamstrings run out of stretch — not where the back rounds. Rest 2 min.\n\n(Video is the barbell version; the hinge cues are identical with dumbbells.)",
+     "type": "sets",
+     "sets": 3,
+     "targetReps": 12,
+     "targetWeight": null,
+     "film": false,
+     "howto": "https://youtu.be/_oyxCn2iSjU"
+    },
+    {
+     "id": "c",
+     "name": "1-arm DB row (bench-supported)",
+     "detail": "4 x 8-10 per side @ 1-2 RIR. START AT 60 lb — that's what you pulled on 8/9, so it's the known number to beat or match. Hand and knee on the bench, chest supported, full stretch at the bottom.\n\nPec-safe: supported row, no stretch across the repair.",
+     "type": "sets",
+     "sets": 4,
+     "targetReps": 10,
+     "targetWeight": null,
+     "film": false,
+     "howto": "https://youtu.be/DMo3HJoawrU"
+    },
+    {
+     "id": "d",
+     "name": "Superset: standing calf raise + DB curl",
+     "detail": "3 rounds, @ 0-1 RIR, last set of each to failure. Rest 60s.\n• Standing calf raise x 15 — dumbbell in one hand, full stretch at the bottom, 1s pause at the top. (Video is the Smith version; the cues transfer.)\n• DB curl x 10-12 — incline bench if the gym has an adjustable one, otherwise standing is fine.",
+     "type": "sets",
+     "sets": 3,
+     "targetReps": 15,
+     "targetWeight": null,
+     "film": false,
+     "rest": 60,
+     "howto": "https://youtu.be/hh5516HCu4k"
+    },
+    {
+     "id": "e",
+     "name": "Z2 finisher — treadmill or Peloton",
+     "detail": "10 min EASY, conversational pace, nose-breathing if you can hold it. Enter minutes.\n\nDeliberately not a redline — you're walking three museums tomorrow and the show is Friday night. Flush the drive out of your legs and stop.",
+     "type": "timed",
+     "metric": "min",
+     "sets": 1,
+     "targetReps": null,
+     "targetWeight": null,
+     "film": false
+    }
+   ]
+  },
+  {
+   "id": "e1b",
    "phase": "Phase 2 · Engine — The Run Sandwich (new benchmark)",
    "date": "2026-08-10",
    "place": "Home gym",
@@ -335,7 +413,7 @@
    ]
   },
   {
-   "id": "s9",
+   "id": "s9b",
    "phase": "Phase 2 · Session 9 (Hypertrophy A — lower + pull)",
    "date": "2026-08-05",
    "place": "Home gym",
@@ -444,7 +522,7 @@
    ]
   },
   {
-   "id": "s10",
+   "id": "s10b",
    "phase": "Phase 2 · Session 10 (Engine B — row intervals)",
    "date": "2026-08-06",
    "place": "Home gym",
@@ -500,7 +578,7 @@
    ]
   },
   {
-   "id": "s11",
+   "id": "s11b",
    "phase": "Phase 2 · Session 11 (Hypertrophy B — posterior + arms)",
    "date": "2026-08-07",
    "place": "Home gym",
@@ -609,7 +687,7 @@
    ]
   },
   {
-   "id": "s12",
+   "id": "s12b",
    "phase": "Phase 2 · Session 12 (Hypertrophy A2 — progressed)",
    "date": "2026-08-08",
    "place": "Home gym",
@@ -718,7 +796,7 @@
    ]
   },
   {
-   "id": "s13",
+   "id": "s13b",
    "phase": "Phase 2 · Session 13 (Engine C — mixed couplet)",
    "date": "2026-08-09",
    "place": "Home gym",
@@ -774,5 +852,5 @@
    ]
   }
  ],
- "updated": "2026-08-04"
+ "updated": "2026-08-13"
 }
