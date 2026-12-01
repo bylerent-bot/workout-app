@@ -1,0 +1,109 @@
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
+function app(seed={},fetcher=async()=>({ok:true,status:200,json:async()=>({})})){
+ const data=new Map(Object.entries(seed).map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)]));
+ const elements=new Map();
+ const el=id=>{if(!elements.has(id))elements.set(id,{id,value:'',innerHTML:'',textContent:'',style:{},classList:{add(){},remove(){}},focus(){}});return elements.get(id)};
+ const ctx=vm.createContext({console,Date,Math,Map,Set,URL,Promise,JSON,Number,String,Object,Array,parseInt,parseFloat,Blob,
+  localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)},
+  document:{getElementById:el,addEventListener(){},body:{dataset:{},classList:{add(){},remove(){}}}},
+  location:{hash:'',pathname:'/',hostname:'localhost'},history:{replaceState(){}},navigator:{onLine:true},window:{scrollTo(){}},
+  addEventListener(){},setTimeout(){return 1},clearTimeout(){},setInterval(){return 1},clearInterval(){},
+  fetch:fetcher,alert(){},confirm:()=>true,prompt:()=>null});
+ vm.runInContext(source,ctx);
+ const run=code=>vm.runInContext(code,ctx);
+ return{run,el,data};
+}
+const block={id:'squat',name:'Hack squat',type:'sets',sets:2,targetReps:8,targetWeight:null,rest:120};
+const workout={id:'test-a',title:'Legs',place:'Test gym',time:'45 min',blocks:[block]};
+function setup(a){a.run(`ALLSESS=${JSON.stringify([workout])};S=ALLSESS[0];ensureSession();startWorkout()`)}
+
+test('existing log survives upgrade and unfinished workout does not rotate at midnight',()=>{
+ const a=app({wlog:{'test-a':{revealed:true,revealedAt:'2026-01-01',completed:false,blocks:{}}},offer:{d:'2026-01-01',sid:'test-a'}});
+ setup(a);assert.equal(a.run('pickDailySession().id'),'test-a');assert.equal(a.run('log[S.id].revealedAt'),'2026-01-01');
+});
+test('first start is one action and does not reset an existing start time',()=>{
+ const a=app();setup(a);const first=a.run('log[S.id].revealedAt');a.run('startWorkout()');assert.equal(a.run('log[S.id].revealedAt'),first);assert.match(a.el('app').innerHTML,/Set 1 weight/);
+});
+test('set edits survive reload and are isolated by session and unit',()=>{
+ const a=app();setup(a);a.run("draft({id:'w_squat_0',value:'135'})");
+ const b=app(Object.fromEntries(a.data));setup(b);assert.equal(b.run("draftValue('w_squat_0','')"),'135');
+ b.run("localStorage.setItem('unit','kg')");assert.equal(b.run("draftValue('w_squat_0','')"),'');
+ b.run("S={...S,id:'other'};localStorage.setItem('unit','lb')");assert.equal(b.run("draftValue('w_squat_0','')"),'');
+});
+test('logging saves locally, queues immediately, clears draft and respects rest',()=>{
+ const a=app();setup(a);a.el('w_squat_0').value='135';a.el('r_squat_0').value='8';a.run("draft({id:'w_squat_0',value:'135'});logSet('squat',0)");
+ assert.equal(a.run('log[S.id].blocks.squat.sets[0].w'),'135');assert.equal(a.run('outbox().length'),1);assert.equal(a.run('tTotal'),120);assert.equal(a.run("draftValue('w_squat_0','missing')"),'missing');
+ assert.match(a.run('syncLabel()'),/Saved on this device/);
+});
+test('notes survive rating rerender and reload',()=>{
+ const a=app();setup(a);a.run("saveNotes('Keep this note');pick('rpe',7)");assert.match(a.el('app').innerHTML,/Keep this note/);
+ const b=app(Object.fromEntries(a.data));setup(b);assert.equal(b.run('log[S.id].notes'),'Keep this note');assert.equal(b.run('log[S.id].rpe'),7);
+});
+test('invalid reps or weight never become logged sets',()=>{
+ for(const [w,r] of [['-2','8'],['30','-1'],['30','2.5'],['abc','8'],['30','0']]){
+  const a=app();setup(a);a.el('w_squat_0').value=w;a.el('r_squat_0').value=r;a.run("logSet('squat',0)");assert.equal(a.run('log[S.id].blocks.squat.sets.length'),0);
+ }
+});
+test('unit conversion changes display without changing stored weight',()=>{
+ const a=app();setup(a);a.run("log[S.id].blocks.squat.sets=[{w:'100',u:'lb',r:'8',done:true}];localStorage.setItem('unit','kg');render()");
+ assert.match(a.el('app').innerHTML,/value="45.36"/);assert.equal(a.run('log[S.id].blocks.squat.sets[0].w'),'100');
+});
+test('queued data is not falsely shown as synced and survives failed network',async()=>{
+ const a=app({synccfg:'https://example.invalid|test'},async()=>{throw new Error('offline')});setup(a);a.run("saveNotes('Pending')");assert.match(a.run('syncLabel()'),/sync pending/);
+ await a.run('flushOutbox()');assert.equal(a.run('outbox().length'),1);assert.equal(a.run('log[S.id].synced'),false);
+});
+test('successful partial save marks synced only after server acknowledgement',async()=>{
+ const a=app({synccfg:'https://example.invalid|test'});setup(a);a.run("saveNotes('Ready')");assert.match(a.run('syncLabel()'),/pending/);
+ await a.run('flushOutbox()');assert.equal(a.run('outbox().length'),0);assert.equal(a.run('syncLabel()'),'Synced');
+});
+test('new snapshot created while request is in flight survives first acknowledgement',async()=>{
+ const responses=[];const a=app({synccfg:'https://example.invalid|test'},()=>new Promise(resolve=>responses.push(resolve)));setup(a);
+ a.run("saveNotes('First')");const flush=a.run('flushOutbox()');a.run("saveNotes('Second')");responses[0]({ok:true,status:200});
+ for(let n=0;n<8;n++)await Promise.resolve();
+ assert.equal(a.run('log[S.id].synced'),false);assert.equal(a.run("outbox()[0].body.log.notes"),'Second');
+ if(responses[1])responses[1]({ok:true,status:200});await flush;assert.equal(a.run('syncLabel()'),'Synced');
+});
+test('rejected saves stay visible as needing attention',async()=>{
+ const a=app({synccfg:'https://example.invalid|test'},async()=>({ok:false,status:400}));setup(a);a.run("saveNotes('Keep locally')");await a.run('flushOutbox()');
+ assert.match(a.run('syncLabel()'),/needs attention/);assert.equal(a.run('log[S.id].notes'),'Keep locally');
+});
+test('history uses archived definitions and keeps reps with weights',()=>{
+ const prior={...workout,id:'older'};
+ const a=app({sessionArchive:{older:prior},wlog:{older:{completed:true,completedAt:'2026-10-01',blocks:{squat:{sets:[{w:'120',r:'10',u:'lb',done:true}]}}}}});setup(a);
+ assert.equal(a.run('lastExercise(S.blocks[0]).sid'),'older');a.run('render()');assert.match(a.el('app').innerHTML,/120 lb × 10/);
+});
+test('finish queues final snapshot and reopening queues correction',async()=>{
+ const a=app();setup(a);a.el('w_squat_0').value='120';a.el('r_squat_0').value='8';a.run("logSet('squat',0)");a.el('notes').value='Done';await a.run('finish(true)');
+ assert.equal(a.run('log[S.id].completed'),true);assert.equal(a.run("outbox().find(x=>x.id==='s:test-a').body.log.completed"),true);
+ a.run('unfinish()');assert.equal(a.run("outbox().find(x=>x.id==='s:test-a').body.log.completed"),false);
+});
+test('explicit plan selection preserves previous unfinished work',()=>{
+ const a=app();setup(a);a.run("saveNotes('First session');ALLSESS.push({...S,id:'test-b'});chooseSession('test-b')");
+ assert.equal(a.run('S.id'),'test-b');assert.equal(a.run("log['test-a'].notes"),'First session');
+});
+test('all published workout types render without a crash',()=>{
+ const sessions=JSON.parse(readFileSync(new URL('../data/sessions.json',import.meta.url),'utf8')).sessions;
+ const a=app();a.run(`ALLSESS=${JSON.stringify(sessions)}`);
+ for(const s of sessions){a.run(`S=ALLSESS.find(x=>x.id===${JSON.stringify(s.id)});ensureSession();log[S.id].revealed=true;render()`);assert.ok(a.el('app').innerHTML.length>100)}
+});
+
+test('friend standings render server data and escape user content',async()=>{
+ const a=app({synccfg:'https://example.invalid|test'},async url=>({ok:true,json:async()=>url.endsWith('/me')?{pid:'test',name:'Tester'}:url.includes('/scoreboard')?{board:[{pid:'test',name:'<img onerror=bad>',week:10,today:2},{pid:'friend',name:'Friend',week:12,today:3}]}:[]}));
+ a.run("view='rivalry'");await a.run('renderRivalry()');assert.match(a.el('app').innerHTML,/Your training circle/);assert.match(a.el('app').innerHTML,/&lt;img onerror=bad&gt;/);assert.doesNotMatch(a.el('app').innerHTML,/<img onerror=bad>/);
+});
+test('late friend response cannot replace another tab',async()=>{
+ const pending=[];const a=app({synccfg:'https://example.invalid|test',me:{pid:'test',profile:{onboarded:true}}},url=>new Promise(resolve=>pending.push(()=>resolve({ok:true,json:async()=>url.endsWith('/me')?{pid:'test'}:url.includes('/scoreboard')?{board:[]}:[]}))));
+ a.run("view='rivalry'");const loading=a.run('renderRivalry()');a.run("go('more')");for(const done of pending)done();await loading;
+ assert.match(a.el('app').innerHTML,/The essentials/);
+});
+test('rest can be disabled without starting a timer',()=>{
+ const a=app();setup(a);a.run("setRest('squat',0)");a.el('w_squat_0').value='40';a.el('r_squat_0').value='8';a.run("logSet('squat',0)");assert.equal(a.run('tEnd'),0);
+});
+
+test('finishing a partial workout asks inline before changing the log',async()=>{
+ const a=app();setup(a);await a.run('finish()');assert.equal(a.run('log[S.id].completed'),false);assert.match(a.el('finishConfirm').innerHTML,/Save & finish/);
+});
