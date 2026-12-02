@@ -93,12 +93,12 @@ test('all published workout types render without a crash',()=>{
 
 test('friend standings render server data and escape user content',async()=>{
  const a=app({synccfg:'https://example.invalid|test'},async url=>({ok:true,json:async()=>url.endsWith('/me')?{pid:'test',name:'Tester'}:url.includes('/scoreboard')?{board:[{pid:'test',name:'<img onerror=bad>',week:10,today:2},{pid:'friend',name:'Friend',week:12,today:3}]}:[]}));
- a.run("view='rivalry'");await a.run('renderRivalry()');assert.match(a.el('app').innerHTML,/Your training circle/);assert.match(a.el('app').innerHTML,/&lt;img onerror=bad&gt;/);assert.doesNotMatch(a.el('app').innerHTML,/<img onerror=bad>/);
+ a.run("view='rivalry'");await a.run('renderRivalry()');assert.match(a.el('app').innerHTML,/<h1>Friends<\/h1>/);assert.match(a.el('app').innerHTML,/&lt;img onerror=bad&gt;/);assert.doesNotMatch(a.el('app').innerHTML,/<img onerror=bad>/);
 });
 test('late friend response cannot replace another tab',async()=>{
  const pending=[];const a=app({synccfg:'https://example.invalid|test',me:{pid:'test',profile:{onboarded:true}}},url=>new Promise(resolve=>pending.push(()=>resolve({ok:true,json:async()=>url.endsWith('/me')?{pid:'test'}:url.includes('/scoreboard')?{board:[]}:[]}))));
  a.run("view='rivalry'");const loading=a.run('renderRivalry()');a.run("go('more')");for(const done of pending)done();await loading;
- assert.match(a.el('app').innerHTML,/The essentials/);
+ assert.match(a.el('app').innerHTML,/<h1>More<\/h1>/);
 });
 test('rest can be disabled without starting a timer',()=>{
  const a=app();setup(a);a.run("setRest('squat',0)");a.el('w_squat_0').value='40';a.el('r_squat_0').value='8';a.run("logSet('squat',0)");assert.equal(a.run('tEnd'),0);

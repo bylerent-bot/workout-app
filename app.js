@@ -165,7 +165,7 @@ function renderVault(){({film:renderReview,progress:renderProgress,gear:renderGe
 function vaultNav(){return `<button class="text-button" onclick="go('more')">← More</button><div class="subnav">${[['film','Form review'],['gear','Equipment'],['trophy','Achievements']].map(([v,l])=>`<button class="${VVIEW===v?'on':''}" onclick="VVIEW='${v}';sv('vview',v);renderVault()">${l}</button>`).join('')}</div>`}
 function pageHeading(label,title,sub=''){return `<div class="page-heading"><p class="eyebrow">${label}</p><h1>${title}</h1>${sub?`<p class="muted">${sub}</p>`:''}</div>`}
 function renderMore(){
-  $('app').innerHTML=pageHeading('YOUR TRAINING','The essentials','Everything else, when you need it.')+connectBanner()+`<div class="menu-list">${[['fuel','Nutrition','Meals and protein'],['film','Form review','Clips and coaching feedback'],['gear','Equipment','Your gym and available equipment'],['trophy','Achievements','Your training milestones']].map(([v,l,d])=>`<button onclick="${v==='fuel'?"go('fuel')":`VVIEW='${v}';go('vault')`}"><span><strong>${l}</strong><small>${d}</small></span><span aria-hidden="true">↗</span></button>`).join('')}</div><div class="card settings"><h2>Preferences</h2>${unitBtn()}${cfg()?'<button class="btn small" onclick="startOnboard()">Edit training profile</button>':''}<button class="btn small" onclick="exportLog()">Export workout log</button></div>`;
+  $('app').innerHTML=pageHeading('TRAINING','More')+connectBanner()+`<div class="menu-list">${[['fuel','Nutrition','Meals and protein'],['film','Form review','Clips and coaching feedback'],['gear','Equipment','Your gym and available equipment'],['trophy','Achievements','Your training milestones']].map(([v,l,d])=>`<button onclick="${v==='fuel'?"go('fuel')":`VVIEW='${v}';go('vault')`}"><span><strong>${l}</strong><small>${d}</small></span><span aria-hidden="true">↗</span></button>`).join('')}</div><div class="card settings"><h2>Preferences</h2>${unitBtn()}${cfg()?'<button class="btn small" onclick="startOnboard()">Edit training profile</button>':''}<button class="btn small" onclick="exportLog()">Export workout log</button></div>`;
 }
 
 /* ---------- UNITS ---------- */
@@ -251,7 +251,7 @@ function render(){
     if(b!==active){h+=`<button class="exercise-collapsed" onclick="EXP='${esc(b.id)}';render()"><span class="exercise-number ${finished?'complete':''}">${finished?'✓':String(bi+1).padStart(2,'0')}</span><span><strong>${esc(b.name)}</strong><small>${bl.skipped?'Skipped':`${bl.sets.filter(x=>x?.done).length} of ${blockTotal(b)} sets`}</small></span><span class="chevron">⌄</span></button>`;continue}
     const last=lastExercise(b);
     h+=`<section class="exercise-active"><div class="section-top"><span class="eyebrow">EXERCISE ${bi+1} OF ${S.blocks.length}</span>${howto(b)}</div><h2>${esc(b.name)}</h2><p class="prescription">${esc(b.detail||'')}</p>
-      ${last?`<div class="last-result"><span>Last time <small>${shortDate(last.at)}</small></span><strong>${esc(formatSets(last.sets))}</strong></div>`:'<p class="first-time">First log for this exercise. Your baseline starts here.</p>'}`;
+      ${last?`<div class="last-result"><span>Last time <small>${shortDate(last.at)}</small></span><strong>${esc(formatSets(last.sets))}</strong></div>`:'<p class="first-time">No previous sets logged for this exercise.</p>'}`;
     if(bl.skipped){h+=`<p class="muted">Skipped for this workout.</p><button class="btn small" onclick="undoSkip('${esc(b.id)}')">Add back to workout</button></section>`;continue}
     if(b.type==='timed'){
       const d=bl.sets[0]||{},m={min:['Time','min:sec'],cal:['Calories','cal'],m:['Distance','m']}[b.metric||'min']||['Result',''];
@@ -277,7 +277,7 @@ function render(){
     h+=`<div class="exercise-tools"><label>Rest <select aria-label="Rest time" onchange="setRest('${b.id}',this.value)">${[...new Set([0,30,60,90,120,150,180,240,300,restFor(b)])].sort((a,b)=>a-b).map(n=>`<option value="${n}" ${restFor(b)===n?'selected':''}>${n===0?'Off':n<60?n+'s':(n/60)+' min'}</option>`).join('')}</select></label><button class="text-button" onclick="skipBlock('${b.id}')">Skip exercise</button></div>
       <details class="exercise-extra"><summary>Form video & coaching</summary>${S.formCue?`<p class="muted">${esc(S.formCue)}</p>`:''}<button class="btn small" onclick="film('${b.id}')">${bl.uploading?'Uploading…':bl.uploads?.length?'Add another clip':'Add a form video or photo'}</button><input type="file" id="f_${b.id}" accept="video/*,image/*" hidden onchange="gotClip('${b.id}',this)">${bl.uploads?.length?'<p class="good">Uploaded. Feedback appears in More → Form review.</p>':''}${bl.uploadError?'<p class="warn">Upload failed. Your clip has not been saved.</p>':''}</details></section>`;
   }
-  h+=`<section class="session-wrap"><h2>Finish strong.</h2><p class="muted">A quick check-in, if you want.</p><div class="rating-grid"><label>Effort<select aria-label="Session effort" onchange="pick('rpe',Number(this.value)||null)"><option value="">Optional</option>${Array.from({length:10},(_,i)=>`<option value="${i+1}" ${L.rpe===i+1?'selected':''}>${i+1} / 10${i===9?' · Maximum':''}</option>`).join('')}</select></label><label>Energy<select aria-label="Session energy" onchange="pick('feel',Number(this.value)||null)"><option value="">Optional</option>${Array.from({length:10},(_,i)=>`<option value="${i+1}" ${L.feel===i+1?'selected':''}>${i+1} / 10</option>`).join('')}</select></label></div><label class="field-label" for="notes">Workout note</label><textarea id="notes" placeholder="Anything to remember next time?" oninput="saveNotes(this.value)">${esc(L.notes||'')}</textarea><button class="btn primary" onclick="finish()">Finish workout <span>✓</span></button><div id="finishConfirm" aria-live="polite"></div><p class="autosave-note">Logged sets and notes save automatically on this device.</p></section>`;
+  h+=`<section class="session-wrap"><h2>Finish workout</h2><p class="muted">You can add an effort rating, energy rating or note before finishing.</p><div class="rating-grid"><label>Effort<select aria-label="Session effort" onchange="pick('rpe',Number(this.value)||null)"><option value="">Optional</option>${Array.from({length:10},(_,i)=>`<option value="${i+1}" ${L.rpe===i+1?'selected':''}>${i+1} / 10${i===9?' · Maximum':''}</option>`).join('')}</select></label><label>Energy<select aria-label="Session energy" onchange="pick('feel',Number(this.value)||null)"><option value="">Optional</option>${Array.from({length:10},(_,i)=>`<option value="${i+1}" ${L.feel===i+1?'selected':''}>${i+1} / 10</option>`).join('')}</select></label></div><label class="field-label" for="notes">Workout note</label><textarea id="notes" placeholder="Anything to remember next time?" oninput="saveNotes(this.value)">${esc(L.notes||'')}</textarea><button class="btn primary" onclick="finish()">Finish workout <span>✓</span></button><div id="finishConfirm" aria-live="polite"></div><p class="autosave-note">Logged sets and notes save automatically on this device.</p></section>`;
   $('app').innerHTML=h;
 }
 
@@ -611,7 +611,7 @@ function sessionStats(L){
 function renderDone(){
   const L=log[S.id],{vol,dur}=sessionStats(L);
   const count=Object.values(L.blocks).reduce((n,b)=>n+b.sets.filter(st=>st?.done).length,0);
-  $('app').innerHTML=pageHeading('WORKOUT COMPLETE','That’s a session.','Another step forward.')+`<section class="completion-card"><span class="completion-check">✓</span><h2>${esc(sessionTitle(S))}</h2><div class="completion-stats"><div><strong>${count}</strong><span>sets logged</span></div><div><strong>${dur??'–'}</strong><span>minutes</span></div><div><strong>${Math.round(vol).toLocaleString()}</strong><span>lb total volume</span></div></div><p id="saveState" class="save-state">${syncLabel()}</p></section>${weekCard()}<button class="btn primary" onclick="go('progress')">View progress →</button><button class="btn small" onclick="go('home')">Back to Today</button>${(L.completedAt&&Date.now()-new Date(L.completedAt)<600000)?'<button class="text-button centered" onclick="unfinish()">Reopen workout to make a correction</button>':''}`;
+  $('app').innerHTML=pageHeading('SUMMARY','Workout complete')+`<section class="completion-card"><span class="completion-check">✓</span><h2>${esc(sessionTitle(S))}</h2><div class="completion-stats"><div><strong>${count}</strong><span>sets logged</span></div><div><strong>${dur??'–'}</strong><span>minutes</span></div><div><strong>${Math.round(vol).toLocaleString()}</strong><span>lb total volume</span></div></div><p id="saveState" class="save-state">${syncLabel()}</p></section>${weekCard()}<button class="btn primary" onclick="go('progress')">View progress →</button><button class="btn small" onclick="go('home')">Back to Today</button>${(L.completedAt&&Date.now()-new Date(L.completedAt)<600000)?'<button class="text-button centered" onclick="unfinish()">Reopen workout to make a correction</button>':''}`;
 }
 
 async function sync(){
@@ -755,14 +755,14 @@ function postScore(ds){
    their first block. Patrick is admin — he only sees this if his own profile lacks the flag. */
 const OBQ=[
   {k:'name', t:'What should we call you?', sub:'Your name in the training group.', type:'text', ph:'Mike'},
-  {k:'stats', t:'A little about you', sub:'Used for your training profile and scoring.', type:'stats'},
-  {k:'daysPerWeek', t:'Your weekly rhythm', sub:'How many days can you actually train? Pick the number you will hit on a bad week.', type:'pick',
+  {k:'stats', t:'Training profile', sub:'Used for your training profile and scoring.', type:'stats'},
+  {k:'daysPerWeek', t:'Training days per week', sub:'How many days can you regularly train each week?', type:'pick',
    opts:[['2','2 DAYS'],['3','3 DAYS'],['4','4 DAYS'],['5','5 DAYS'],['6','6 DAYS']]},
   {k:'equipment', t:'Where you train', sub:'Decides what can be programmed.', type:'pick',
    opts:[['commercial gym','FULL GYM'],['home gym','HOME GYM'],['minimal','MINIMAL / TRAVEL'],['crossfit box','CROSSFIT BOX']]},
-  {k:'goal', t:'What you’re working toward', sub:'Sets the balance of size work vs engine work.', type:'pick',
+  {k:'goal', t:'What you’re working toward', sub:'This determines the balance of strength training and conditioning.', type:'pick',
    opts:[['size','BUILD MUSCLE'],['engine','BUILD ENGINE'],['both','BOTH'],['lean','LEAN OUT']]},
-  {k:'experience', t:'Your training experience', sub:'Honest answer gets you better programming.', type:'pick',
+  {k:'experience', t:'Your training experience', sub:'Your experience helps determine the starting exercises and workload.', type:'pick',
    opts:[['new','NEW TO LIFTING'],['returning','COMING BACK'],['experienced','EXPERIENCED'],['athlete','COMPETED BEFORE']]},
   {k:'limits', t:'Anything to work around?', sub:'Anything that hurts, anything a doctor told you not to do. Blank if none.', type:'area', ph:'e.g. bad right shoulder, no overhead pressing'},
   {k:'foodTarget', t:'Your protein target', sub:'Calculated from your bodyweight. Change it if you want.', type:'protein'},
@@ -883,19 +883,19 @@ function lastHaul(){ // most recent completed session's volume + its loadout obj
 function renderHome(){
   const L=S&&log[S.id],completed=L?.completed;
   const date=new Date().toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'});
-  let h=pageHeading(esc(date),'Your next good session.','Show up. Find your rhythm. Build from here.');
+  let h=pageHeading(esc(date),'Today’s workout');
   if(S){
     const total=S.blocks.reduce((n,b)=>n+blockTotal(b),0);
     const done=Object.values(L?.blocks||{}).reduce((n,b)=>n+b.sets.filter(st=>st?.done).length,0);
-    h+=`<section class="session-hero"><div class="section-top"><span class="eyebrow">${completed?'COMPLETED TODAY':L?.revealed?'IN PROGRESS':'UP NEXT'}</span><span class="session-type">${esc(S.place||'Your gym')}</span></div><h2>${esc(sessionTitle(S))}</h2><p class="hero-meta">${esc(S.time||'At your pace')} <span>·</span> ${S.blocks.length} exercises <span>·</span> ${total} sets</p><div class="hero-divider"></div><div class="hero-bottom"><span>${completed?'Session saved. Nice work.':L?.revealed?`${done} sets logged. Pick up where you left off.`:'Your plan is ready when you are.'}</span><span class="hero-arrow" aria-hidden="true">↗</span></div><button class="btn primary" onclick="${completed?"go('today')":"startWorkout()"}">${completed?'View workout':L?.revealed?'Resume workout':'Start workout'} <span aria-hidden="true">→</span></button></section>
+    h+=`<section class="session-hero"><div class="section-top"><span class="eyebrow">${completed?'COMPLETED TODAY':L?.revealed?'IN PROGRESS':'UP NEXT'}</span><span class="session-type">${esc(S.place||'Your gym')}</span></div><h2>${esc(sessionTitle(S))}</h2><p class="hero-meta">${esc(S.time||'At your pace')} <span>·</span> ${S.blocks.length} exercises <span>·</span> ${total} sets</p><div class="hero-divider"></div><div class="hero-bottom"><span>${completed?'Workout saved.':L?.revealed?`${done} sets logged.`:'No sets logged yet.'}</span><span class="hero-arrow" aria-hidden="true">↗</span></div><button class="btn primary" onclick="${completed?"go('today')":"startWorkout()"}">${completed?'View workout':L?.revealed?'Resume workout':'Start workout'} <span aria-hidden="true">→</span></button></section>
       <div class="section-top section-heading"><h2>The workout</h2><button class="text-button" onclick="go('plan')">View plan ↗</button></div><div class="preview-list">${S.blocks.map((b,i)=>`<div class="preview-row"><span class="exercise-number">${String(i+1).padStart(2,'0')}</span><div><strong>${esc(b.name)}</strong><small>${esc(blockSummary(b))}</small></div><span class="preview-sets">${blockTotal(b)} <small>${blockTotal(b)===1?'set':'sets'}</small></span></div>`).join('')}</div>`;
-  }else h+=`<section class="card empty-state"><h2>${loadFailed?'Your plan is unavailable':awaitingCoach?'Your first plan is on its way':'You’re up to date.'}</h2><p>${loadFailed?'Reconnect and try again. Any saved workouts are still on this device.':awaitingCoach?'Your coach has your setup. Check back for your first training block.':'There are no workouts left in your current block. You can still log another activity below.'}</p><button class="btn small" onclick="init()">Refresh plan</button></section>`;
+  }else h+=`<section class="card empty-state"><h2>${loadFailed?'Your plan is unavailable':awaitingCoach?'No training plan yet':'Training block complete'}</h2><p>${loadFailed?'Reconnect and try again. Any saved workouts are still on this device.':awaitingCoach?'Your coach has your setup. Check back for your first training block.':'There are no workouts left in your current block. You can still log another activity below.'}</p><button class="btn small" onclick="init()">Refresh plan</button></section>`;
   h+=weekCard()+connectBanner()+`<details class="other-activity"><summary>Log a walk, class or other activity <span>+</span></summary>${adhocCard()}</details>`;
   $('app').innerHTML=h;
 }
 function weekCard(){const count=weekCount(),target=weekTarget();return `<section class="week-card"><div><p class="eyebrow">THIS WEEK</p><h2>${count} <span>/ ${target} sessions</span></h2></div><div class="week-dots" aria-label="${count} of ${target} weekly sessions">${Array.from({length:Math.max(target,count)},(_,i)=>`<i class="${i<count?'filled':''}">${i<count?'✓':i+1}</i>`).join('')}</div></section>`}
 function renderPlan(){
-  $('app').innerHTML=pageHeading('YOUR PROGRAM','Make room for training.','Workouts stay in order. A missed day won’t skip a session.')+
+  $('app').innerHTML=pageHeading('TRAINING','Workout plan','Workouts stay in order. A missed day won’t skip a session.')+
     `<div class="plan-list">${ALLSESS.map((s,i)=>{const L=log[s.id];return `<details class="plan-card" ${s.id===S?.id?'open':''}><summary><span class="exercise-number">${String(i+1).padStart(2,'0')}</span><span><small>${L?.completed?'Completed':s.id===S?.id?'Next workout':'Upcoming'}</small><strong>${esc(sessionTitle(s))}</strong></span><span class="chevron">⌄</span></summary><div class="plan-body"><p class="muted">${esc(s.place||'Your gym')} · ${esc(s.time||'')}</p>${s.date?`<p class="program-date">Program dated ${esc(s.date)}</p>`:''}${s.blocks.map(b=>`<div class="plan-exercise"><strong>${esc(b.name)}</strong><span>${esc(blockSummary(b))}</span></div>`).join('')}${L?.completed?`<p class="muted">Completed ${shortDate(L.completedAt)}</p>`:`<button class="btn ${s.id===S?.id?'primary':'small'}" onclick="chooseSession('${s.id}')">${s.id===S?.id?'Start / resume workout':'Train this workout'}</button>`}</div></details>`}).join('')||'<p class="muted">Your published workouts will appear here.</p>'}</div>`;
 }
 function chooseSession(id){const next=ALLSESS.find(s=>s.id===id);if(!next)return;S=next;EXP=null;sv('offer',{d:today(),sid:id});startWorkout()}
@@ -929,8 +929,8 @@ async function renderRivalry(){
   const version=routeVersion;
   const app=$('app');
   const c=cfg();
-  if(!c){app.innerHTML=connectBanner()+`${pageHeading('BETTER TOGETHER','Your training circle.','A little accountability. Some friendly competition.')}<div class="card"><div class="label">Connect your account to see your friends and weekly standings.</div></div>`;return}
-  app.innerHTML=`${pageHeading('BETTER TOGETHER','Your training circle.','A little accountability. Some friendly competition.')}<div class="label">Loading the board…</div>`;
+  if(!c){app.innerHTML=connectBanner()+`${pageHeading('GROUP','Friends','View weekly standings and recent workouts.')}<div class="card"><div class="label">Connect your account to see your friends and weekly standings.</div></div>`;return}
+  app.innerHTML=`${pageHeading('GROUP','Friends','View weekly standings and recent workouts.')}<div class="label">Loading the board…</div>`;
   const [endpoint,token]=c;
   const H={'Authorization':'Bearer '+token};
   const okJson=r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
@@ -948,14 +948,14 @@ async function renderRivalry(){
     const board=[...sb.board].sort((a,b)=>b[key]-a[key]);
     const colorOf={};sb.board.forEach((p,i)=>colorOf[p.pid]=PCOLORS[i%PCOLORS.length]);
     window.SB=sb;
-    let h=`${pageHeading('BETTER TOGETHER','Your training circle.','A little accountability. Some friendly competition.')}
+    let h=`${pageHeading('GROUP','Friends','View weekly standings and recent workouts.')}
       <div class="segs">${['day','week','month'].map(t=>`<button class="${RTAB===t?'on':''}" onclick="RTAB='${t}';localStorage.setItem('rtab','${t}');renderRivalry()">${t.toUpperCase()}</button>`).join('')}</div>`;
     if(sb.lastWeek&&sb.lastWeek.winners&&Object.keys(sb.lastWeek.totals||{}).length>1){
       const wn=(sb.lastWeek.winners||[]).map(p=>((sb.board.find(x=>x.pid===p)||{}).name||p).toUpperCase()).join(' + ');
       const top=Math.max(...Object.values(sb.lastWeek.totals));
       h+=`<div class="delta" style="border-left-color:var(--gold)">LAST WEEK: ${esc(wn)} TOOK IT WITH ${top}.</div>`;
     }
-    if(board.length<2)h+=`<div class="card"><div class="label lit" style="margin-bottom:6px">Your training circle</div><div style="color:var(--dim);font-size:14px">Your friends will appear here when they connect.</div></div>`;
+    if(board.length<2)h+=`<div class="card"><div class="label lit" style="margin-bottom:6px">Friends</div><div style="color:var(--dim);font-size:14px">Your friends will appear here when they connect.</div></div>`;
     board.forEach((p,i)=>{
       const pts=p[key]||0;
       h+=`<section class="leader" style="--player:${colorOf[p.pid]}"><div class="player">
@@ -1014,7 +1014,7 @@ async function renderRivalry(){
     app.innerHTML=h;
   }catch(e){
     if(version!==routeVersion)return;
-    app.innerHTML=`${pageHeading('BETTER TOGETHER','Your training circle.','A little accountability. Some friendly competition.')}<div class="card warn">Scoreboard unreachable (${esc(e.message||'network')}). Please try again when you have a connection.</div><button class="btn small" onclick="renderRivalry()">RETRY</button>`;
+    app.innerHTML=`${pageHeading('GROUP','Friends','View weekly standings and recent workouts.')}<div class="card warn">Scoreboard unreachable (${esc(e.message||'network')}). Please try again when you have a connection.</div><button class="btn small" onclick="renderRivalry()">RETRY</button>`;
   }
 }
 async function throwDown(){
@@ -1119,7 +1119,7 @@ async function renderReview(){
   const app=$('app');
   const c=cfg();
   if(!c){app.innerHTML=connectBanner();return}
-  app.innerHTML=vaultNav()+'<h1 style="margin-top:8px">Film room</h1><div class="label">Loading clips…</div>';
+  app.innerHTML=vaultNav()+'<h1 style="margin-top:8px">Form review</h1><div class="label">Loading clips…</div>';
   const [endpoint,token]=c;
   try{
     const H={'Authorization':'Bearer '+token};
@@ -1130,7 +1130,7 @@ async function renderReview(){
     ]);
     const skip=k=>['photos/','meals/','suggest/','gear/'].some(p=>k.includes(p));
     const media=(ml.media||[]).filter(m=>!skip(m.key)).sort((a,b)=>b.uploaded.localeCompare(a.uploaded));
-    let h=vaultNav()+'<h1 style="margin-top:8px">Film room</h1>';
+    let h=vaultNav()+'<h1 style="margin-top:8px">Form review</h1>';
     if(!media.length)h+='<div class="label" style="margin-top:12px">No clips in the last 7 days. Older footage lives in the vault archive.</div>';
     for(const m of media){
       const f=fb[m.key];
@@ -1142,7 +1142,7 @@ async function renderReview(){
         ${f?fbHtml(f.notes):`<div class="pending">Review pending…</div>`}</div>`;
     }
     app.innerHTML=h;
-  }catch(e){app.innerHTML=vaultNav()+`<h1 style="margin-top:8px">Film room</h1><div class="card warn">Couldn't load clips (${e.message||'network'}) — not the same as "no clips."</div><button class="btn small" onclick="renderReview()">Retry</button>`}
+  }catch(e){app.innerHTML=vaultNav()+`<h1 style="margin-top:8px">Form review</h1><div class="card warn">Couldn't load clips (${e.message||'network'}) — not the same as "no clips."</div><button class="btn small" onclick="renderReview()">Retry</button>`}
 }
 // coach notes render as stamped sections when the review uses the KEEP/FIX/WATCH/NEXT headings
 function fbHtml(notes){
@@ -1176,9 +1176,9 @@ function renderProgress(){
   const history=exerciseHistory();
   const completed=Object.entries(log).filter(([,L])=>L.completed).sort((a,b)=>(b[1].completedAt||'').localeCompare(a[1].completedAt||''));
   const weights=j('weights',[]),last=weights.at(-1);
-  let h=pageHeading('THE LONG VIEW','Small wins add up.','Your lifts, your history, your consistency.')+weekCard();
+  let h=pageHeading('TRAINING HISTORY','Progress')+weekCard();
   h+=`<div class="section-top section-heading"><h2>Your lifts</h2>${unitBtn()}</div>`;
-  h+=history.length?`<div class="lift-list">${history.map(x=>`<details class="lift-card"><summary><span><strong>${esc(x.name)}</strong><small>${x.entries.length} logged workout${x.entries.length===1?'':'s'} · Latest ${shortDate(x.entries[0].at)}</small></span><span class="chevron">⌄</span></summary><div class="lift-history">${x.entries.slice(0,12).map(e=>`<div><span>${shortDate(e.at)}</span><strong>${esc(formatSets(e.sets))}</strong></div>`).join('')}</div></details>`).join('')}</div>`:'<div class="card empty-state"><h3>Your first session is the baseline.</h3><p>Finish a workout to see your exercise history here. Each lift keeps its weight and reps together.</p></div>';
+  h+=history.length?`<div class="lift-list">${history.map(x=>`<details class="lift-card"><summary><span><strong>${esc(x.name)}</strong><small>${x.entries.length} logged workout${x.entries.length===1?'':'s'} · Latest ${shortDate(x.entries[0].at)}</small></span><span class="chevron">⌄</span></summary><div class="lift-history">${x.entries.slice(0,12).map(e=>`<div><span>${shortDate(e.at)}</span><strong>${esc(formatSets(e.sets))}</strong></div>`).join('')}</div></details>`).join('')}</div>`:'<div class="card empty-state"><h3>No exercise history yet</h3><p>Finish a workout to see the weight and reps logged for each exercise.</p></div>';
   h+=`<div class="section-heading"><h2>Recent workouts</h2></div><div class="preview-list">${completed.slice(0,10).map(([id,L])=>{const s=sessionLibrary().find(s=>s.id===id);return `<div class="history-row"><span class="history-check">✓</span><div><strong>${esc(s?sessionTitle(s):'Workout')}</strong><small>${shortDate(L.completedAt)}</small></div><span>${Object.values(L.blocks||{}).reduce((n,b)=>n+(b.sets||[]).filter(st=>st?.done).length,0)} sets</span></div>`}).join('')||'<p class="muted">Completed workouts will appear here.</p>'}</div>`;
   h+=`<details class="bodyweight-details"><summary>Bodyweight & photos <span>+</span></summary><div class="card"><p class="muted">${last?'Latest: '+both(last.w):'No weigh-ins yet.'}</p>${sparkline(weights.map(x=>x.w))}<label class="field-label" for="bw">Bodyweight in pounds</label><div class="measure-row"><input id="bw" inputmode="decimal" placeholder="lb"><button class="btn small" onclick="logWeight()">Save weight</button></div><button class="btn small" onclick="$('photoIn').click()">Add progress photo</button><input type="file" id="photoIn" accept="image/*" hidden onchange="gotPhoto(this)"><div id="photoStatus"></div></div></details>`;
   $('app').innerHTML=h;
@@ -1227,13 +1227,13 @@ async function postLog(obj){
 /* ---------- GEAR ---------- */
 async function renderGear(){
   const app=$('app');
-  app.innerHTML=vaultNav()+'<h1 style="margin-top:8px">Gear</h1><div class="label">Loading…</div>';
+  app.innerHTML=vaultNav()+'<h1 style="margin-top:8px">Equipment</h1><div class="label">Loading…</div>';
   let eq=null;
   try{eq=await fetch('data/equipment.json?_='+Date.now()).then(r=>r.json())}catch(e){}
   const notes=j('gearnotes',[]);
-  let h=vaultNav()+`<h1 style="margin-top:8px">Gear</h1>
-  <div class="label" style="margin-bottom:14px">What I'm programming around${eq&&eq.updated?` · AS OF ${esc(eq.updated)}`:''}</div>
-  <button class="btn accent" onclick="$('gearIn').click()">+ Snap new gear</button>
+  let h=vaultNav()+`<h1 style="margin-top:8px">Equipment</h1>
+  <div class="label" style="margin-bottom:14px">Available equipment${eq&&eq.updated?` · AS OF ${esc(eq.updated)}`:''}</div>
+  <button class="btn accent" onclick="$('gearIn').click()">+ Add equipment photos</button>
   <input type="file" id="gearIn" accept="image/*" multiple style="display:none" onchange="gotGear(this)">
   <div id="gearStatus">${j('gearq',[]).length?'<div class="label" style="margin-top:10px">IN — CLAUDE CATALOGS IT AND STARTS PROGRAMMING WITH IT.</div>':''}</div>
   <div class="card" style="border-style:dotted;background:transparent;margin-top:14px">
