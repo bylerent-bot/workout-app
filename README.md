@@ -1,0 +1,53 @@
+# Bar Fight
+
+A mobile training app with workout logging, coaching and a friends leaderboard. The redesign puts the next workout first and uses a quiet neutral-and-green interface.
+
+## Preview
+
+```sh
+python3 scripts/preview.py
+```
+
+Open http://127.0.0.1:8765 on this computer. The preview serves only application assets. It does not expose private coaching files. Service worker registration is disabled on localhost so development changes appear on refresh.
+
+A fresh local preview is not connected to production. Test logs stay in that browser unless an account is explicitly connected. The bundled session file is the existing historical program, not a newly adopted training prescription.
+
+## Structure
+
+- `index.html`: application shell and navigation containers.
+- `app.js`: rendering, workout state and existing service integration.
+- `styles.css`: current interface.
+- `legacy.css`: layout compatibility for nutrition, reviews, equipment and achievements.
+- `boot.js`: startup and service worker registration.
+- `sw.js`: versioned offline shell, network-first session data.
+- `game/`: existing scoring and benchmark engines.
+- `worker/`: existing authenticated sync service; unchanged by the redesign.
+
+The `wlog`, account configuration, scoring and server payload contracts are retained. New local keys hold typed set drafts, exercise-specific rest settings and an archive of session definitions for history. An unfinished session stays next until the user selects another workout from Plan. Existing local logs are not reset or migrated destructively.
+
+## Checks
+
+```sh
+node --test tests/training.test.mjs
+node game/scoring.test.mjs
+node game/benchmarks.test.mjs
+node --check app.js
+```
+
+The regression suite runs the application in an isolated JavaScript context with fake storage, DOM controls and network responses. It covers saving, drafts, unit conversion, queue races, failed saves, completion, program selection, history and friend-page navigation. It is not a browser automation suite.
+
+Mobile browser checks were performed at 390px width: start/resume, set logging, rest timer, notes, effort selection and reload persistence. A native confirmation interrupted further browser automation; the rebuilt completion flow now uses an inline confirmation and is covered by the regression suite. Connected production sync, uploads and physical iOS installation are not verified by these checks.
+
+## Release notes
+
+- Today shows the next session and exercise preview immediately.
+- Plan exposes the queue and allows deliberate workout selection; missed days no longer silently rotate workouts.
+- Progress shows exercise history with weights and reps together.
+- Friends retains the existing standings and challenges with quieter presentation.
+- Nutrition, form review, equipment and achievements remain accessible under More.
+- Set drafts and notes persist across reloads and rerenders.
+- Saves enter the persistent outbox before network attempts; sync status follows server acknowledgement.
+- Rest intervals can be changed per exercise.
+- Partial completion asks inline; skipped exercises can be restored.
+
+The UI branch is a review build. Publishing it replaces the frontend for all existing users; it does not publish a new workout program or deploy a new worker.
