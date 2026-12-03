@@ -10,7 +10,7 @@ python3 scripts/preview.py
 
 Open http://127.0.0.1:8765 on this computer. The preview serves only application assets. It does not expose private coaching files. Service worker registration is disabled on localhost so development changes appear on refresh.
 
-A fresh local preview is not connected to production. Test logs stay in that browser unless an account is explicitly connected. The bundled session file contains the December legs/push/pull routine. Each of three weeks has distinct session IDs so logs remain separate. Historical summer definitions are retained in data/sessions-summer-2026.json.
+A fresh local preview is not connected to production. Test logs stay in that browser unless an account is explicitly connected. The bundled session file contains the December legs/push/full-body/pull routine. Each of three weeks has four workouts with distinct session IDs so logs remain separate. Historical summer definitions are retained in data/sessions-summer-2026.json.
 
 ## Structure
 
@@ -51,3 +51,5 @@ Mobile browser checks were performed at 390px width: start/resume, set logging, 
 - Partial completion asks inline; skipped exercises can be restored.
 
 The frontend is live. The December routine is published to Patrick’s account and bundled as its fallback; other players retain their own account queues.
+
+Extra workouts can be started from Today → Choose another workout → Extra workout. They get unique IDs and separate logs; their definitions are backed up with session logs. Planned workouts remain selectable on any day. The December plan targets four sessions weekly.

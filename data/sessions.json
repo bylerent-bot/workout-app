@@ -7,7 +7,7 @@
       "date": "2026-12-02",
       "place": "Gym",
       "time": "45–55 minutes",
-      "notes": "Friday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand.",
+      "notes": "Friday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand. Weekly schedule: Sunday legs, Monday push, Wednesday full body, Friday pull. Extra workouts are optional.",
       "formCue": "Use controlled reps and a comfortable range of motion.",
       "blocks": [
         {
@@ -80,7 +80,9 @@
           "film": false,
           "detail": "2 sets × 10–15 reps. Rest 1 min 30 sec. Palms face inward. Keep 2–3 reps in reserve."
         }
-      ]
+      ],
+      "templateId": "Pull",
+      "weeklyTarget": 4
     },
     {
       "id": "dec26-w1-legs",
@@ -89,7 +91,7 @@
       "date": "2026-12-02",
       "place": "Gym",
       "time": "45–60 minutes",
-      "notes": "Sunday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand.",
+      "notes": "Sunday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand. Weekly schedule: Sunday legs, Monday push, Wednesday full body, Friday pull. Extra workouts are optional.",
       "formCue": "Use controlled reps and a comfortable range of motion.",
       "blocks": [
         {
@@ -162,7 +164,9 @@
           "film": false,
           "detail": "2 sets × 10–15 reps. Rest 2 min. First set: 1 rep in reserve. Final set may reach technical failure with controlled reps."
         }
-      ]
+      ],
+      "templateId": "Legs",
+      "weeklyTarget": 4
     },
     {
       "id": "dec26-w1-push",
@@ -171,7 +175,7 @@
       "date": "2026-12-02",
       "place": "Gym",
       "time": "40–55 minutes",
-      "notes": "Monday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand.",
+      "notes": "Monday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand. Weekly schedule: Sunday legs, Monday push, Wednesday full body, Friday pull. Extra workouts are optional.",
       "formCue": "Use controlled reps and a comfortable range of motion.",
       "blocks": [
         {
@@ -243,6 +247,80 @@
           "rest": 120,
           "film": false,
           "detail": "2 sets × 10–15 reps. Rest 2 min. Use a comfortable range and controlled reps."
+        }
+      ],
+      "templateId": "Push",
+      "weeklyTarget": 4
+    },
+    {
+      "id": "dec26-w1-full",
+      "title": "Full body · Week 1",
+      "templateId": "Full body",
+      "weeklyTarget": 4,
+      "phase": "December routine",
+      "date": "2026-12-03",
+      "place": "Gym",
+      "time": "30–40 minutes",
+      "notes": "Wednesday template. Four lifting days: Sunday legs, Monday push, Wednesday full body, Friday pull. This is the lighter session: eight working sets, no failure sets. BJJ remains on hold. Dates are flexible; do not make up missed sessions by cramming them together. For the opening week, the December 2 pull session took the Wednesday slot. Begin the added full-body session on December 9, or choose another day when recovered.",
+      "formCue": "Keep 3 reps in reserve on each working set.",
+      "blocks": [
+        {
+          "id": "warmup",
+          "name": "Warm-up",
+          "type": "check",
+          "sets": 1,
+          "targetReps": null,
+          "targetWeight": null,
+          "film": false,
+          "detail": "Five minutes of easy cycling or walking. Do light practice sets before each movement; keep warm-ups well short of fatigue."
+        },
+        {
+          "id": "a",
+          "exerciseId": "45-degree leg press",
+          "name": "45-degree leg press",
+          "type": "sets",
+          "sets": 2,
+          "targetReps": null,
+          "targetWeight": null,
+          "rest": 120,
+          "film": false,
+          "detail": "2 sets × 10–15 reps. Rest 2 minutes. Stop with 3 good reps still available. Choose the load from warm-up sets."
+        },
+        {
+          "id": "b",
+          "exerciseId": "seated leg curl",
+          "name": "Seated leg curl",
+          "type": "sets",
+          "sets": 2,
+          "targetReps": null,
+          "targetWeight": null,
+          "rest": 120,
+          "film": false,
+          "detail": "2 sets × 10–15 reps. Rest 2 minutes. Stop with 3 good reps still available. Choose the load from warm-up sets."
+        },
+        {
+          "id": "c",
+          "exerciseId": "incline dumbbell press",
+          "name": "Incline dumbbell press",
+          "type": "sets",
+          "sets": 2,
+          "targetReps": null,
+          "targetWeight": null,
+          "rest": 120,
+          "film": false,
+          "detail": "2 sets × 8–12 reps. Rest 2 minutes. Stop with 3 good reps still available. Choose the load from warm-up sets."
+        },
+        {
+          "id": "d",
+          "exerciseId": "chest-supported t-bar row",
+          "name": "Chest-supported T-bar row",
+          "type": "sets",
+          "sets": 2,
+          "targetReps": null,
+          "targetWeight": null,
+          "rest": 120,
+          "film": false,
+          "detail": "2 sets × 8–12 reps. Rest 2 minutes. Stop with 3 good reps still available. Choose the load from warm-up sets."
         }
       ]
     },
@@ -253,7 +331,7 @@
       "date": "2026-12-02",
       "place": "Gym",
       "time": "45–55 minutes",
-      "notes": "Friday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand.",
+      "notes": "Friday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand. Weekly schedule: Sunday legs, Monday push, Wednesday full body, Friday pull. Extra workouts are optional.",
       "formCue": "Use controlled reps and a comfortable range of motion.",
       "blocks": [
         {
@@ -326,7 +404,9 @@
           "film": false,
           "detail": "2 sets × 10–15 reps. Rest 1 min 30 sec. Palms face inward. Keep 2–3 reps in reserve."
         }
-      ]
+      ],
+      "templateId": "Pull",
+      "weeklyTarget": 4
     },
     {
       "id": "dec26-w2-legs",
@@ -335,7 +415,7 @@
       "date": "2026-12-02",
       "place": "Gym",
       "time": "45–60 minutes",
-      "notes": "Sunday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand.",
+      "notes": "Sunday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand. Weekly schedule: Sunday legs, Monday push, Wednesday full body, Friday pull. Extra workouts are optional.",
       "formCue": "Use controlled reps and a comfortable range of motion.",
       "blocks": [
         {
@@ -408,7 +488,9 @@
           "film": false,
           "detail": "2 sets × 10–15 reps. Rest 2 min. First set: 1 rep in reserve. Final set may reach technical failure with controlled reps."
         }
-      ]
+      ],
+      "templateId": "Legs",
+      "weeklyTarget": 4
     },
     {
       "id": "dec26-w2-push",
@@ -417,7 +499,7 @@
       "date": "2026-12-02",
       "place": "Gym",
       "time": "40–55 minutes",
-      "notes": "Monday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand.",
+      "notes": "Monday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand. Weekly schedule: Sunday legs, Monday push, Wednesday full body, Friday pull. Extra workouts are optional.",
       "formCue": "Use controlled reps and a comfortable range of motion.",
       "blocks": [
         {
@@ -489,6 +571,80 @@
           "rest": 120,
           "film": false,
           "detail": "2 sets × 10–15 reps. Rest 2 min. Use a comfortable range and controlled reps."
+        }
+      ],
+      "templateId": "Push",
+      "weeklyTarget": 4
+    },
+    {
+      "id": "dec26-w2-full",
+      "title": "Full body · Week 2",
+      "templateId": "Full body",
+      "weeklyTarget": 4,
+      "phase": "December routine",
+      "date": "2026-12-03",
+      "place": "Gym",
+      "time": "30–40 minutes",
+      "notes": "Wednesday template. Four lifting days: Sunday legs, Monday push, Wednesday full body, Friday pull. This is the lighter session: eight working sets, no failure sets. BJJ remains on hold. Dates are flexible; do not make up missed sessions by cramming them together. For the opening week, the December 2 pull session took the Wednesday slot. Begin the added full-body session on December 9, or choose another day when recovered.",
+      "formCue": "Keep 3 reps in reserve on each working set.",
+      "blocks": [
+        {
+          "id": "warmup",
+          "name": "Warm-up",
+          "type": "check",
+          "sets": 1,
+          "targetReps": null,
+          "targetWeight": null,
+          "film": false,
+          "detail": "Five minutes of easy cycling or walking. Do light practice sets before each movement; keep warm-ups well short of fatigue."
+        },
+        {
+          "id": "a",
+          "exerciseId": "45-degree leg press",
+          "name": "45-degree leg press",
+          "type": "sets",
+          "sets": 2,
+          "targetReps": null,
+          "targetWeight": null,
+          "rest": 120,
+          "film": false,
+          "detail": "2 sets × 10–15 reps. Rest 2 minutes. Stop with 3 good reps still available. Choose the load from warm-up sets."
+        },
+        {
+          "id": "b",
+          "exerciseId": "seated leg curl",
+          "name": "Seated leg curl",
+          "type": "sets",
+          "sets": 2,
+          "targetReps": null,
+          "targetWeight": null,
+          "rest": 120,
+          "film": false,
+          "detail": "2 sets × 10–15 reps. Rest 2 minutes. Stop with 3 good reps still available. Choose the load from warm-up sets."
+        },
+        {
+          "id": "c",
+          "exerciseId": "incline dumbbell press",
+          "name": "Incline dumbbell press",
+          "type": "sets",
+          "sets": 2,
+          "targetReps": null,
+          "targetWeight": null,
+          "rest": 120,
+          "film": false,
+          "detail": "2 sets × 8–12 reps. Rest 2 minutes. Stop with 3 good reps still available. Choose the load from warm-up sets."
+        },
+        {
+          "id": "d",
+          "exerciseId": "chest-supported t-bar row",
+          "name": "Chest-supported T-bar row",
+          "type": "sets",
+          "sets": 2,
+          "targetReps": null,
+          "targetWeight": null,
+          "rest": 120,
+          "film": false,
+          "detail": "2 sets × 8–12 reps. Rest 2 minutes. Stop with 3 good reps still available. Choose the load from warm-up sets."
         }
       ]
     },
@@ -499,7 +655,7 @@
       "date": "2026-12-02",
       "place": "Gym",
       "time": "45–55 minutes",
-      "notes": "Friday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand.",
+      "notes": "Friday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand. Weekly schedule: Sunday legs, Monday push, Wednesday full body, Friday pull. Extra workouts are optional.",
       "formCue": "Use controlled reps and a comfortable range of motion.",
       "blocks": [
         {
@@ -572,7 +728,9 @@
           "film": false,
           "detail": "2 sets × 10–15 reps. Rest 1 min 30 sec. Palms face inward. Keep 2–3 reps in reserve."
         }
-      ]
+      ],
+      "templateId": "Pull",
+      "weeklyTarget": 4
     },
     {
       "id": "dec26-w3-legs",
@@ -581,7 +739,7 @@
       "date": "2026-12-02",
       "place": "Gym",
       "time": "45–60 minutes",
-      "notes": "Sunday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand.",
+      "notes": "Sunday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand. Weekly schedule: Sunday legs, Monday push, Wednesday full body, Friday pull. Extra workouts are optional.",
       "formCue": "Use controlled reps and a comfortable range of motion.",
       "blocks": [
         {
@@ -654,7 +812,9 @@
           "film": false,
           "detail": "2 sets × 10–15 reps. Rest 2 min. First set: 1 rep in reserve. Final set may reach technical failure with controlled reps."
         }
-      ]
+      ],
+      "templateId": "Legs",
+      "weeklyTarget": 4
     },
     {
       "id": "dec26-w3-push",
@@ -663,7 +823,7 @@
       "date": "2026-12-02",
       "place": "Gym",
       "time": "40–55 minutes",
-      "notes": "Monday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand.",
+      "notes": "Monday template. BJJ is on hold. Days are flexible: choose the appropriate workout from Plan. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range with the intended reps in reserve. Dumbbell weights are per hand. Weekly schedule: Sunday legs, Monday push, Wednesday full body, Friday pull. Extra workouts are optional.",
       "formCue": "Use controlled reps and a comfortable range of motion.",
       "blocks": [
         {
@@ -735,6 +895,80 @@
           "rest": 120,
           "film": false,
           "detail": "2 sets × 10–15 reps. Rest 2 min. Use a comfortable range and controlled reps."
+        }
+      ],
+      "templateId": "Push",
+      "weeklyTarget": 4
+    },
+    {
+      "id": "dec26-w3-full",
+      "title": "Full body · Week 3",
+      "templateId": "Full body",
+      "weeklyTarget": 4,
+      "phase": "December routine",
+      "date": "2026-12-03",
+      "place": "Gym",
+      "time": "30–40 minutes",
+      "notes": "Wednesday template. Four lifting days: Sunday legs, Monday push, Wednesday full body, Friday pull. This is the lighter session: eight working sets, no failure sets. BJJ remains on hold. Dates are flexible; do not make up missed sessions by cramming them together. For the opening week, the December 2 pull session took the Wednesday slot. Begin the added full-body session on December 9, or choose another day when recovered.",
+      "formCue": "Keep 3 reps in reserve on each working set.",
+      "blocks": [
+        {
+          "id": "warmup",
+          "name": "Warm-up",
+          "type": "check",
+          "sets": 1,
+          "targetReps": null,
+          "targetWeight": null,
+          "film": false,
+          "detail": "Five minutes of easy cycling or walking. Do light practice sets before each movement; keep warm-ups well short of fatigue."
+        },
+        {
+          "id": "a",
+          "exerciseId": "45-degree leg press",
+          "name": "45-degree leg press",
+          "type": "sets",
+          "sets": 2,
+          "targetReps": null,
+          "targetWeight": null,
+          "rest": 120,
+          "film": false,
+          "detail": "2 sets × 10–15 reps. Rest 2 minutes. Stop with 3 good reps still available. Choose the load from warm-up sets."
+        },
+        {
+          "id": "b",
+          "exerciseId": "seated leg curl",
+          "name": "Seated leg curl",
+          "type": "sets",
+          "sets": 2,
+          "targetReps": null,
+          "targetWeight": null,
+          "rest": 120,
+          "film": false,
+          "detail": "2 sets × 10–15 reps. Rest 2 minutes. Stop with 3 good reps still available. Choose the load from warm-up sets."
+        },
+        {
+          "id": "c",
+          "exerciseId": "incline dumbbell press",
+          "name": "Incline dumbbell press",
+          "type": "sets",
+          "sets": 2,
+          "targetReps": null,
+          "targetWeight": null,
+          "rest": 120,
+          "film": false,
+          "detail": "2 sets × 8–12 reps. Rest 2 minutes. Stop with 3 good reps still available. Choose the load from warm-up sets."
+        },
+        {
+          "id": "d",
+          "exerciseId": "chest-supported t-bar row",
+          "name": "Chest-supported T-bar row",
+          "type": "sets",
+          "sets": 2,
+          "targetReps": null,
+          "targetWeight": null,
+          "rest": 120,
+          "film": false,
+          "detail": "2 sets × 8–12 reps. Rest 2 minutes. Stop with 3 good reps still available. Choose the load from warm-up sets."
         }
       ]
     }

@@ -107,3 +107,25 @@ test('rest can be disabled without starting a timer',()=>{
 test('finishing a partial workout asks inline before changing the log',async()=>{
  const a=app();setup(a);await a.run('finish()');assert.equal(a.run('log[S.id].completed'),false);assert.match(a.el('finishConfirm').innerHTML,/Save & finish/);
 });
+
+test('extra workouts keep completed and future logs intact and survive reload',async()=>{
+ const a=app();setup(a);a.run("log[S.id].completed=true;log[S.id].completedAt='2026-12-02';log[S.id].notes='Original';store.save(log);startExtraWorkout('test-a')");
+ const id=a.run('S.id');assert.match(id,/^extra-/);assert.equal(a.run("log['test-a'].notes"),'Original');assert.equal(a.run("log['test-a'].completed"),true);
+ assert.equal(a.run('log[S.id].completed'),false);a.run("saveNotes('Extra session')");
+ assert.equal(a.run('outbox()[0].body.definition.id'),id);
+ const b=app(Object.fromEntries(a.data),async()=>({ok:true,json:async()=>({sessions:[workout]})}));await b.run('init()');
+ assert.equal(b.run('S.id'),id);assert.equal(b.run('log[S.id].notes'),'Extra session');
+ b.el('notes').value='Extra session';await b.run('finish(true)');assert.equal(b.run('outbox()[0].body.definition.id'),id);
+});
+test('selecting a planned workout works after completing another on the same day',()=>{
+ const a=app();setup(a);a.run("log[S.id].completed=true;log[S.id].completedAt=new Date().toISOString();ALLSESS.push({...S,id:'future'});chooseSession('future')");assert.equal(a.run('pickDailySession().id'),'future');
+});
+test('reported completion preserves local sets and does not invent performance',()=>{
+ const a=app();setup(a);a.run("log[S.id].blocks.squat.sets=[{done:true,w:'40',r:'8'}];S.completionReport={id:'report-one',date:'2026-12-02'};applyReportedCompletions()");
+ assert.equal(a.run('log[S.id].completed'),true);assert.equal(a.run('log[S.id].blocks.squat.sets.length'),1);assert.equal(a.run('localDate(log[S.id].completedAt)'),'2026-12-02');
+ a.run('log[S.id].completed=false;applyReportedCompletions()');assert.equal(a.run('log[S.id].completed'),false);
+});
+test('extra workout definitions restore from account backup after reinstall',async()=>{
+ const extra={...workout,id:'extra-restore',extra:true};const a=app({synccfg:'https://example.invalid|test',me:{pid:'patrick',admin:true}},async()=>({ok:true,json:async()=>({logs:[{key:'log:1',log:{type:'session-log',sessionId:extra.id,definition:extra,log:{completed:true,completedAt:'2026-12-02',blocks:{}}}}]})}));
+ await a.run('restoreFromServer()');assert.equal(a.run('extraSessions()[0].id'),extra.id);assert.equal(a.run('sessionLibrary()[0].id'),extra.id);
+});

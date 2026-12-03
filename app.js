@@ -63,6 +63,11 @@ async function restoreFromServer(){
     const o=e.log||{}, inner=o.log||{};
     if(o.type==='session-log'&&o.sessionId&&inner&&typeof inner==='object'){
       if(!log[o.sessionId]||inner.completed)log[o.sessionId]=inner;
+      if(o.definition?.extra&&o.definition.id===o.sessionId){
+        const extras=extraSessions();if(!extras.some(s=>s.id===o.sessionId)){extras.push(o.definition);sv('extraSessions:'+me().pid,extras)}
+        if(!ALLSESS.some(s=>s.id===o.sessionId))ALLSESS.push(o.definition);
+        const archive=j('sessionArchive',{});archive[o.sessionId]=o.definition;sv('sessionArchive',archive);
+      }
     }
     else if(inner.type==='nutrition'&&inner.date){sv('fuel:'+inner.date,{g:inner.protein_g||0,items:inner.items||[]})}
     else if(inner.type==='adhoc-session'&&inner.date){
@@ -124,10 +129,11 @@ async function init(){
   }
   if(!sess&&!me().admin)sess=j('sesscache',null);
   awaitingCoach=false;
-  if(sess){ALLSESS=sess;sv('sesscache',sess);const archive=j('sessionArchive',{});for(const x of sess)archive[x.id]=x;sv('sessionArchive',archive)}
+  if(sess){ALLSESS=[...sess,...extraSessions().filter(x=>!sess.some(y=>y.id===x.id))];sv('sesscache',sess);const archive=j('sessionArchive',{});for(const x of sess)archive[x.id]=x;sv('sessionArchive',archive)}
   else{ALLSESS=[]; if(cfg()&&!me().admin)awaitingCoach=true; else loadFailed=true}
   await restoreFromServer();
   await mergeServerAdhoc();
+  applyReportedCompletions();
   S=pickDailySession();
   flushOutbox();
   if(j('classq',[]).length){checkClassQueue().then(ch=>{if(ch&&view==='today')route()});pollClass()}
@@ -522,7 +528,7 @@ function autoSync(){
   if(!S)return;
   const L=log[S.id];L.synced=false;L.updatedAt=new Date().toISOString();store.save(log);
   // Queue synchronously before any network work. Closing the app cannot lose the pending save.
-  queuePost('session',{type:'session-log',sessionId:S.id,log:{...L,partial:!L.completed}},null,null,true);
+  queuePost('session',{type:'session-log',sessionId:S.id,definition:S.extra?S:undefined,log:{...L,partial:!L.completed}},null,null,true);
   clearTimeout(autoT);autoT=setTimeout(flushOutbox,500);
   updateSaveState();
 }
@@ -615,7 +621,7 @@ function renderDone(){
 }
 
 async function sync(){
-  await queuePost('session',{type:'session-log',sessionId:S.id,log:log[S.id]});
+  await queuePost('session',{type:'session-log',sessionId:S.id,definition:S.extra?S:undefined,log:log[S.id]});
 }
 /* ---------- THE GAME — IRON CIRCUIT core (loadout receipt, scoring, rivalry, trophies) ---------- */
 function toastMsg(t){const el=$('toast');el.textContent=t;el.classList.remove('on');void el.offsetWidth;el.classList.add('on')}
@@ -707,7 +713,7 @@ function dayHistory(beforeDate){
   }
   return hist;
 }
-function localDate(iso){const d=new Date(iso);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function localDate(iso){if(/^\d{4}-\d{2}-\d{2}$/.test(iso))return iso;const d=new Date(iso);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function sessionForDay(d){ // the completed session filed under LOCAL date d, if any
   for(const s of ALLSESS){
     const L=log[s.id];
@@ -890,15 +896,38 @@ function renderHome(){
     h+=`<section class="session-hero"><div class="section-top"><span class="eyebrow">${completed?'COMPLETED TODAY':L?.revealed?'IN PROGRESS':'UP NEXT'}</span><span class="session-type">${esc(S.place||'Your gym')}</span></div><h2>${esc(sessionTitle(S))}</h2><p class="hero-meta">${esc(S.time||'At your pace')} <span>·</span> ${S.blocks.length} exercises <span>·</span> ${total} sets</p><div class="hero-divider"></div><div class="hero-bottom"><span>${completed?'Workout saved.':L?.revealed?`${done} sets logged.`:'No sets logged yet.'}</span><span class="hero-arrow" aria-hidden="true">↗</span></div><button class="btn primary" onclick="${completed?"go('today')":"startWorkout()"}">${completed?'View workout':L?.revealed?'Resume workout':'Start workout'} <span aria-hidden="true">→</span></button></section>
       <div class="section-top section-heading"><h2>The workout</h2><button class="text-button" onclick="go('plan')">View plan ↗</button></div><div class="preview-list">${S.blocks.map((b,i)=>`<div class="preview-row"><span class="exercise-number">${String(i+1).padStart(2,'0')}</span><div><strong>${esc(b.name)}</strong><small>${esc(blockSummary(b))}</small></div><span class="preview-sets">${blockTotal(b)} <small>${blockTotal(b)===1?'set':'sets'}</small></span></div>`).join('')}</div>`;
   }else h+=`<section class="card empty-state"><h2>${loadFailed?'Your plan is unavailable':awaitingCoach?'No training plan yet':'Training block complete'}</h2><p>${loadFailed?'Reconnect and try again. Any saved workouts are still on this device.':awaitingCoach?'Your coach has your setup. Check back for your first training block.':'There are no workouts left in your current block. You can still log another activity below.'}</p><button class="btn small" onclick="init()">Refresh plan</button></section>`;
+  h+=`<button class="btn" onclick="go('plan')">Choose another workout</button>`;
   h+=weekCard()+connectBanner()+`<details class="other-activity"><summary>Log a walk, class or other activity <span>+</span></summary>${adhocCard()}</details>`;
   $('app').innerHTML=h;
 }
 function weekCard(){const count=weekCount(),target=weekTarget();return `<section class="week-card"><div><p class="eyebrow">THIS WEEK</p><h2>${count} <span>/ ${target} sessions</span></h2></div><div class="week-dots" aria-label="${count} of ${target} weekly sessions">${Array.from({length:Math.max(target,count)},(_,i)=>`<i class="${i<count?'filled':''}">${i<count?'✓':i+1}</i>`).join('')}</div></section>`}
 function renderPlan(){
-  $('app').innerHTML=pageHeading('TRAINING','Workout plan','Workouts stay in order. A missed day won’t skip a session.')+
-    `<div class="plan-list">${ALLSESS.map((s,i)=>{const L=log[s.id];return `<details class="plan-card" ${s.id===S?.id?'open':''}><summary><span class="exercise-number">${String(i+1).padStart(2,'0')}</span><span><small>${L?.completed?'Completed':s.id===S?.id?'Next workout':'Upcoming'}</small><strong>${esc(sessionTitle(s))}</strong></span><span class="chevron">⌄</span></summary><div class="plan-body"><p class="muted">${esc(s.place||'Your gym')} · ${esc(s.time||'')}</p>${s.date?`<p class="program-date">Program dated ${esc(s.date)}</p>`:''}${s.blocks.map(b=>`<div class="plan-exercise"><strong>${esc(b.name)}</strong><span>${esc(blockSummary(b))}</span></div>`).join('')}${L?.completed?`<p class="muted">Completed ${shortDate(L.completedAt)}</p>`:`<button class="btn ${s.id===S?.id?'primary':'small'}" onclick="chooseSession('${s.id}')">${s.id===S?.id?'Start / resume workout':'Train this workout'}</button>`}</div></details>`}).join('')||'<p class="muted">Your published workouts will appear here.</p>'}</div>`;
+  $('app').innerHTML=pageHeading('TRAINING','Workout plan','Choose any workout on any day, including rest days. Starting a planned workout moves it forward; an extra workout gets its own log.')+
+    `<section class="card"><h2>Extra workout</h2><p class="muted">Choose a workout to repeat without using a future session. If the same muscles are still sore or your performance is down, choose another workout or rest.</p>${[...new Map(ALLSESS.filter(s=>!s.extra).map(s=>[s.templateId||sessionTitle(s).replace(/ · Week \d+$/,''),s])).values()].map(s=>`<button class="btn small" onclick="startExtraWorkout('${s.id}')">${esc(s.templateId||sessionTitle(s).replace(/ · Week \d+$/,''))}</button>`).join('')}</section><div class="plan-list">${ALLSESS.map((s,i)=>{const L=log[s.id];return `<details class="plan-card" ${s.id===S?.id?'open':''}><summary><span class="exercise-number">${String(i+1).padStart(2,'0')}</span><span><small>${L?.completed?'Completed':s.id===S?.id?'Next workout':'Upcoming'}</small><strong>${esc(sessionTitle(s))}</strong></span><span class="chevron">⌄</span></summary><div class="plan-body"><p class="muted">${esc(s.place||'Your gym')} · ${esc(s.time||'')}</p>${s.date?`<p class="program-date">Program dated ${esc(s.date)}</p>`:''}${s.blocks.map(b=>`<div class="plan-exercise"><strong>${esc(b.name)}</strong><span>${esc(blockSummary(b))}</span></div>`).join('')}${L?.completed?`<p class="muted">Completed ${shortDate(L.completedAt)}</p>`:`<button class="btn ${s.id===S?.id?'primary':'small'}" onclick="chooseSession('${s.id}')">${s.id===S?.id?'Start / resume workout':'Train this workout'}</button>`}</div></details>`}).join('')||'<p class="muted">Your published workouts will appear here.</p>'}</div>`;
 }
-function chooseSession(id){const next=ALLSESS.find(s=>s.id===id);if(!next)return;S=next;EXP=null;sv('offer',{d:today(),sid:id});startWorkout()}
+function chooseSession(id){const next=ALLSESS.find(s=>s.id===id);if(!next)return;if(log[id]?.completed)return startExtraWorkout(id);S=next;EXP=null;sv('offer',{d:today(),sid:id});startWorkout()}
+function extraSessions(){return j('extraSessions:'+me().pid,[])}
+function startExtraWorkout(id){
+  const source=ALLSESS.find(s=>s.id===id);if(!source)return;
+  const base=JSON.parse(JSON.stringify(source));
+  base.id='extra-'+Date.now()+'-'+Math.random().toString(36).slice(2,9);
+  base.templateId=source.templateId||sessionTitle(source).replace(/ · Week \d+$/,'');
+  base.title=base.templateId+' · Extra';base.extra=true;base.date=today();
+  delete base.completionReport;
+  sv('extraSessions:'+me().pid,[...extraSessions(),base]);
+  const archive=j('sessionArchive',{});archive[base.id]=base;sv('sessionArchive',archive);
+  ALLSESS.push(base);chooseSession(base.id);
+}
+function applyReportedCompletions(){
+  const seen=j('completionReports:'+me().pid,{});
+  for(const s of ALLSESS){
+    const r=s.completionReport;if(!r||seen[r.id])continue;
+    const L=log[s.id]||(log[s.id]={blocks:{},revealed:false});
+    if(!L.completed){L.completed=true;L.completedAt=r.date;L.completionSource='User report';}
+    seen[r.id]=true;
+  }
+  store.save(log);sv('completionReports:'+me().pid,seen);
+}
 function startWorkout(){if(!S)return;const L=ensureSession();L.revealed=true;L.revealedAt||=new Date().toISOString();sv('offer',{d:today(),sid:S.id});store.save(log);go('today')}
 
 let homeRefreshing=false;
@@ -1184,7 +1213,7 @@ function renderProgress(){
   $('app').innerHTML=h;
 }
 
-function weekTarget(){return parseInt(prof().daysPerWeek)||3} // from intake; 3 = Patrick's floor
+function weekTarget(){return Number(ALLSESS.find(s=>s.weeklyTarget)?.weeklyTarget)||parseInt(prof().daysPerWeek)||3} // from intake; 3 = Patrick's floor
 function weekCount(){
   const now=new Date(); const day=(now.getDay()+6)%7;
   const mon=new Date(now); mon.setDate(now.getDate()-day); mon.setHours(0,0,0,0);
@@ -1458,7 +1487,7 @@ function ensureSession(){
 function sessionTitle(s){return s.title||s.name||(s.phase||'Workout').replace(/^Phase \d+\s*[·:]\s*/,'').replace(/^Session \d+\s*\((.*)\)$/,'$1').replace(/^Reboot [A-Z]\s*[—·-]\s*/,'')}
 function blockTotal(b){return ['timed','check','measure'].includes(b.type)?1:Number(b.sets)||1}
 function blockSummary(b){return b.type==='timed'?b.detail||'Timed effort':b.type==='check'?'Complete at your pace':b.type==='measure'?'Record measurements':`${blockTotal(b)} sets${b.targetReps?' × '+b.targetReps+' reps':''}${b.targetWeight!=null?' · '+targetIn(b.targetWeight)+' '+unit():''}`}
-function shortDate(at){const d=new Date(at);return Number.isNaN(d.getTime())?'Date unavailable':d.toLocaleDateString([],{month:'short',day:'numeric'})}
+function shortDate(at){const d=new Date(/^\d{4}-\d{2}-\d{2}$/.test(at)?at+'T12:00:00':at);return Number.isNaN(d.getTime())?'Date unavailable':d.toLocaleDateString([],{month:'short',day:'numeric'})}
 function sessionLibrary(){const all=new Map(Object.values(j('sessionArchive',{})).map(s=>[s.id,s]));for(const s of ALLSESS)all.set(s.id,s);return [...all.values()]}
 function exerciseKey(b){return b.exerciseId||b.name.trim().toLowerCase().replace(/\s+/g,' ')}
 function exerciseHistory(){
