@@ -8,3 +8,4 @@
 .program-date{font-size:11px;color:var(--dim);margin:0 0 12px}.workout-title h1{margin-bottom:14px}.workout-top{margin-bottom:14px}.exercise-active .section-top{min-height:32px}
 input[style],.poster[style]{font-style:normal!important;text-transform:none!important}body[data-view="more"] .settings{margin-top:20px}
 .finish-confirm{background:#eaf0e3;border:1px solid #ccd9c0;border-radius:12px;padding:16px;margin-top:14px;font-size:14px}.finish-confirm .btn{margin-top:10px}
+.progression-note{font-size:13px;line-height:1.55;color:var(--bone);background:#f3f5ef;border-radius:9px;padding:12px 14px;margin:0 0 10px}.session-notes{border-top:0;margin:0 0 14px;padding-top:0}

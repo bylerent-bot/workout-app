@@ -129,3 +129,20 @@ test('extra workout definitions restore from account backup after reinstall',asy
  const extra={...workout,id:'extra-restore',extra:true};const a=app({synccfg:'https://example.invalid|test',me:{pid:'patrick',admin:true}},async()=>({ok:true,json:async()=>({logs:[{key:'log:1',log:{type:'session-log',sessionId:extra.id,definition:extra,log:{completed:true,completedAt:'2026-12-02',blocks:{}}}}]})}));
  await a.run('restoreFromServer()');assert.equal(a.run('extraSessions()[0].id'),extra.id);assert.equal(a.run('sessionLibrary()[0].id'),extra.id);
 });
+test('rep range shows beside the set count, read from the prescription when no target is set',()=>{
+ const a=app();
+ assert.equal(a.run("blockSummary({type:'sets',sets:2,targetReps:null,targetWeight:null,detail:'2 sets × 6–10 reps. Rest 3 min. Keep 2–3 reps in reserve.'})"),'2 sets × 6–10 reps');
+ assert.equal(a.run("blockSummary({type:'sets',sets:3,targetReps:8,targetWeight:null,detail:'3 sets × 6–10 reps.'})"),'3 sets × 8 reps');
+ assert.equal(a.run("blockSummary({type:'sets',sets:1,targetReps:null,targetWeight:null,detail:'One hard set, max 5 reps of warm-up first.'})"),'1 set');
+ assert.equal(a.run("blockSummary({type:'check',sets:1,detail:'two warm-up sets of 5–8'})"),'Complete at your pace');
+ const sessions=JSON.parse(readFileSync(new URL('../data/sessions.json',import.meta.url),'utf8')).sessions;
+ for(const s of sessions)for(const b of s.blocks)if(b.type==='sets')assert.match(a.run(`repRange(${JSON.stringify(b)})`),/^\d+(–\d+)?$/,`${s.id} ${b.name}`);
+});
+test('workout screen states the load rule from the session notes and escapes it',()=>{
+ const a=app();const w={...workout,notes:'Friday template. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range. Dumbbell weights are per hand. <b>x</b>.'};
+ a.run(`ALLSESS=${JSON.stringify([w])};S=ALLSESS[0];ensureSession();startWorkout()`);const h=a.el('app').innerHTML;
+ assert.match(h,/class="progression-note">Choose your working weight from warm-up sets\. Increase by the smallest increment once every set reaches the top of its range\. Dumbbell weights are per hand\.<\/p>/);
+ assert.match(h,/Session notes/);assert.doesNotMatch(h,/<b>x<\/b>/);
+ const b=app();setup(b);assert.doesNotMatch(b.el('app').innerHTML,/progression-note|Session notes/);
+ assert.equal(b.run("progressionLine({progression:'Add 5 lb when all sets hit 10.',notes:'Increase by nothing.'})"),'Add 5 lb when all sets hit 10.');
+});
