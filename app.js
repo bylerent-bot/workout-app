@@ -162,7 +162,7 @@ function pickDailySession(){
 
 const ICONS={home:'<path d="m3 10 9-7 9 7v10H3Z"/><path d="M9 20v-7h6v7"/>',plan:'<rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 3v4m8-4v4M4 11h16m-12 4h2m4 0h2"/>',progress:'<path d="M4 3v17h17M8 15l4-5 4 2 5-7"/>',rivalry:'<circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v3"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'};
 function icon(k){return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]||ICONS.more}</svg>`}
-function go(v){view=v;route();window.scrollTo({top:0,behavior:'instant'})}
+function go(v){ADJ=null;view=v;route();window.scrollTo({top:0,behavior:'instant'})}
 function tabbar(){
   const active=view==='today'?'home':['fuel','vault','gear'].includes(view)?'more':view;
   $('tabbar').innerHTML=[['home','Today'],['plan','Plan'],['progress','Progress'],['rivalry','Friends'],['more','More']].map(([v,l])=>`<button ${active===v?'aria-current="page"':''} onclick="go('${v}')">${icon(v)}<span>${l}</span></button>`).join('');
@@ -293,7 +293,7 @@ function render(){
     h+=`<div class="exercise-tools"><label>Rest <select aria-label="Rest time" onchange="setRest('${b.id}',this.value)">${[...new Set([0,30,60,90,120,150,180,240,300,restFor(b)])].sort((a,b)=>a-b).map(n=>`<option value="${n}" ${restFor(b)===n?'selected':''}>${n===0?'Off':n<60?n+'s':(n/60)+' min'}</option>`).join('')}</select></label><button class="text-button" onclick="skipBlock('${b.id}')">Skip exercise</button></div>
       <details class="exercise-extra"><summary>Form video & coaching</summary>${S.formCue?`<p class="muted">${esc(S.formCue)}</p>`:''}<button class="btn small" onclick="film('${b.id}')">${bl.uploading?'Uploading…':bl.uploads?.length?'Add another clip':'Add a form video or photo'}</button><input type="file" id="f_${b.id}" accept="video/*,image/*" hidden onchange="gotClip('${b.id}',this)">${bl.uploads?.length?'<p class="good">Uploaded. Feedback appears in More → Form review.</p>':''}${bl.uploadError?'<p class="warn">Upload failed. Your clip has not been saved.</p>':''}</details></section>`;
   }
-  h+=ADJ?.kind==='add'?`<section class="adjust-form"><label class="field-label" for="addName">Exercise to add</label><input class="measure-input" id="addName" maxlength="80" placeholder="Exercise or machine name" autocomplete="off"><label class="field-label" for="addSets">Sets</label><select id="addSets" aria-label="Number of sets">${[1,2,3,4,5,6].map(n=>`<option value="${n}" ${n===2?'selected':''}>${n}</option>`).join('')}</select><button class="btn primary" onclick="addExercise()">Add to this workout</button><button class="btn small" onclick="ADJ=null;render()">Cancel</button></section>`:`<button class="btn small add-exercise" onclick="ADJ={kind:'add'};render();$('addName')?.focus()">+ Add an exercise</button>`;
+  h+=ADJ?.kind==='add'?`<section class="adjust-form"><label class="field-label" for="addName">Exercise to add</label><input class="measure-input" id="addName" maxlength="80" placeholder="Exercise or machine name" autocomplete="off" value="${esc(ADJ.name||'')}" oninput="if(ADJ)ADJ.name=this.value"><label class="field-label" for="addSets">Sets</label><select id="addSets" aria-label="Number of sets" onchange="if(ADJ)ADJ.sets=+this.value">${[1,2,3,4,5,6].map(n=>`<option value="${n}" ${n===(ADJ.sets||2)?'selected':''}>${n}</option>`).join('')}</select><button class="btn primary" onclick="addExercise()">Add to this workout</button><button class="btn small" onclick="ADJ=null;render()">Cancel</button></section>`:`<button class="btn small add-exercise" onclick="ADJ={kind:'add'};render();$('addName')?.focus()">+ Add an exercise</button>`;
   h+=`<section class="session-wrap"><h2>Finish workout</h2><p class="muted">You can add an effort rating, energy rating or note before finishing.</p><div class="rating-grid"><label>Effort<select aria-label="Session effort" onchange="pick('rpe',Number(this.value)||null)"><option value="">Optional</option>${Array.from({length:10},(_,i)=>`<option value="${i+1}" ${L.rpe===i+1?'selected':''}>${i+1} / 10${i===9?' · Maximum':''}</option>`).join('')}</select></label><label>Energy<select aria-label="Session energy" onchange="pick('feel',Number(this.value)||null)"><option value="">Optional</option>${Array.from({length:10},(_,i)=>`<option value="${i+1}" ${L.feel===i+1?'selected':''}>${i+1} / 10</option>`).join('')}</select></label></div><label class="field-label" for="notes">Workout note</label><textarea id="notes" placeholder="Anything to remember next time?" oninput="saveNotes(this.value)">${esc(L.notes||'')}</textarea><button class="btn primary" onclick="finish()">Finish workout <span>✓</span></button><div id="finishConfirm" aria-live="polite"></div>${hasLoggedWork(L)?'':`<button class="btn small" onclick="discardWorkout()">Leave without saving</button>`}<p class="autosave-note">Logged sets and notes save automatically on this device.</p></section>`;
   $('app').innerHTML=h;
 }
@@ -947,7 +947,7 @@ function blocksOf(s){
   if(!L||(!L.swaps&&!L.added&&!L.extraSets))return base;
   return base.map(b=>{
     let x=b;const sw=L.swaps?.[b.id],ex=Number(L.extraSets?.[b.id])||0;
-    if(sw)x={...x,name:sw.name,exerciseId:undefined,howto:undefined,swappedFrom:b.name,detail:`${blockTotal(b)+ex} ${blockTotal(b)+ex===1?'set':'sets'}${repRange(b)?' × '+repRange(b)+' reps':''}. In place of ${b.name}.`};
+    if(sw)x={...x,name:sw.name,exerciseId:undefined,howto:undefined,targetWeight:null,swappedFrom:b.name,detail:`${blockTotal(b)+ex} ${blockTotal(b)+ex===1?'set':'sets'}${repRange(b)?' × '+repRange(b)+' reps':''}. In place of ${b.name}.`};
     if(ex>0)x={...x,sets:blockTotal(b)+ex};
     return x;
   }).concat(Array.isArray(L.added)?L.added:[]);
@@ -957,12 +957,13 @@ function blockHasSets(L,bid){return (L.blocks?.[bid]?.sets||[]).some(st=>st&&st.
 function adjustSaved(){const L=log[S.id];ADJ=null;if(hasLoggedWork(L))autoSync();else store.save(log);render()}
 function swapExercise(bid){
   const L=ensureSession(),name=String($('swapName')?.value||'').trim().slice(0,80),b=(S.blocks||[]).find(x=>x.id===bid);
-  if(!b||blockHasSets(L,bid))return;
+  if(!b)return;
+  if(blockHasSets(L,bid)){ADJ=null;toastMsg('Sets are already logged for this exercise.');render();return}
   if(!name){toastMsg('Enter the exercise you are doing instead.');return}
   if(name.toLowerCase()===b.name.trim().toLowerCase()){undoSwap(bid);return}
-  (L.swaps||={})[bid]={name,from:b.name};clearBlockDrafts(bid,0);adjustSaved();
+  (L.swaps||={})[bid]={name,from:b.name};clearAllBlockDrafts(bid);adjustSaved();
 }
-function undoSwap(bid){const L=log[S.id];if(!L?.swaps?.[bid]||blockHasSets(L,bid)){ADJ=null;render();return}delete L.swaps[bid];if(!Object.keys(L.swaps).length)delete L.swaps;adjustSaved()}
+function undoSwap(bid){const L=log[S.id];if(!L?.swaps?.[bid]||blockHasSets(L,bid)){ADJ=null;render();return}delete L.swaps[bid];if(!Object.keys(L.swaps).length)delete L.swaps;clearAllBlockDrafts(bid);adjustSaved()}
 function addExercise(){
   const L=ensureSession(),name=String($('addName')?.value||'').trim().slice(0,80),sets=Math.min(8,Math.max(1,parseInt($('addSets')?.value)||2));
   if(!name){toastMsg('Enter the exercise name.');return}
@@ -990,6 +991,7 @@ function hasLoggedWork(L){return Object.values(L?.blocks||{}).some(bl=>bl.skippe
 function discardWorkout(){
   if(!S)return;const L=log[S.id];if(L&&(L.completed||hasLoggedWork(L)))return;
   const id=S.id;ADJ=null;stopTimer();clearTimeout(autoT);
+  for(const k of Object.keys(DRAFTS))if(k.startsWith(id+':'))delete DRAFTS[k];sv('setdrafts',DRAFTS);
   sv('outbox',outbox().filter(e=>e.id!=='s:'+id));
   if(S.extra){
     delete log[id];sv('extraSessions:'+me().pid,extraSessions().filter(x=>x.id!==id));
@@ -1570,8 +1572,8 @@ function adjustControls(b,L){
   const id=esc(b.id),logged=blockHasSets(L,b.id);
   if(b.added)return logged?'':`<div class="adjust-row"><button class="text-button" onclick="removeAdded('${id}')">Remove this exercise</button></div>`;
   if(!['sets','work'].includes(b.type||'sets'))return '';
-  if(ADJ?.kind==='swap'&&ADJ.bid===b.id)return `<div class="adjust-form"><label class="field-label" for="swapName">Doing something else instead?</label><input class="measure-input" id="swapName" maxlength="80" placeholder="Exercise or machine name" autocomplete="off"><button class="btn primary" onclick="swapExercise('${id}')">Use this for today</button><button class="btn small" onclick="ADJ=null;render()">Cancel</button></div>`;
   if(logged)return '';
+  if(ADJ?.kind==='swap'&&ADJ.bid===b.id)return `<div class="adjust-form"><label class="field-label" for="swapName">Doing something else instead?</label><input class="measure-input" id="swapName" maxlength="80" placeholder="Exercise or machine name" autocomplete="off" value="${esc(ADJ.name||'')}" oninput="if(ADJ)ADJ.name=this.value"><button class="btn primary" onclick="swapExercise('${id}')">Use this for today</button><button class="btn small" onclick="ADJ=null;render()">Cancel</button></div>`;
   return `<div class="adjust-row">${b.swappedFrom?`<button class="text-button" onclick="undoSwap('${id}')">Back to ${esc(b.swappedFrom)}</button>`:''}<button class="text-button" onclick="ADJ={kind:'swap',bid:'${id}'};render();$('swapName')?.focus()">${b.swappedFrom?'Change again':'Swap exercise'}</button></div>`;
 }
 function blockSummary(b){return b.type==='timed'?b.detail||'Timed effort':b.type==='check'?'Complete at your pace':b.type==='measure'?'Record measurements':`${blockTotal(b)} ${blockTotal(b)===1?'set':'sets'}${repRange(b)?' × '+repRange(b)+' reps':''}${b.targetWeight!=null?' · '+targetIn(b.targetWeight)+' '+unit():''}`}
@@ -1609,6 +1611,7 @@ function syncLabel(){
 }
 function updateSaveState(){const el=$('saveState');if(el)el.textContent=syncLabel()}
 
+function clearAllBlockDrafts(bid){for(const k of Object.keys(DRAFTS)){const f=k.split(':').pop();if(k.startsWith(S.id+':')&&/^[wr]_/.test(f)&&f.slice(2).replace(/_\d+$/,'')===bid)delete DRAFTS[k]}sv('setdrafts',DRAFTS)}
 function clearDraft(id){for(const u of ['lb','kg'])delete DRAFTS[`${S.id}:${u}:${id}`];sv('setdrafts',DRAFTS)}
 function advanceExercise(bid){
   const i=blocksOf(S).findIndex(b=>b.id===bid),L=log[S.id];

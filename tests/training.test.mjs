@@ -244,3 +244,19 @@ test('leaving a workout clears swaps and additions made before any set was logge
  assert.equal(a.run("JSON.stringify(Object.keys(log['test-b']).sort())"),JSON.stringify(['blocks','completed','revealed']));assert.equal(a.run("Object.keys(log['test-b'].blocks).join()"),'squat');
  assert.equal(a.run("blocksOf(ALLSESS[1])[0].name"),'Hack squat');
 });
+test('a swap drops the old prescribed weight and typed drafts, and an open form does not follow to another workout',()=>{
+ const w={...workout,blocks:[{...block,targetReps:8,targetWeight:221}]};
+ const a=app();a.run(`ALLSESS=${JSON.stringify([w,{...w,id:'test-b'}])};S=ALLSESS[0];ensureSession();startWorkout()`);
+ a.run("draft({id:'w_squat_1',value:'310'});ADJ={kind:'swap',bid:'squat'};render()");
+ a.run("ADJ.name='Leg ext';render()");assert.match(a.el('app').innerHTML,/id="swapName"[^>]*value="Leg ext"/);
+ a.el('swapName').value='Leg extension';a.run("swapExercise('squat')");
+ assert.equal(a.run('blocksOf(S)[0].targetWeight'),null);assert.equal(a.run('blocksOf(S)[0].targetReps'),8);
+ assert.doesNotMatch(a.el('app').innerHTML,/id="w_squat_[01]"[^>]*value="(221|310)"/);
+ a.run("draft({id:'w_squat_0',value:'90'});undoSwap('squat')");assert.equal(a.run("draftValue('w_squat_0','none')"),'none');
+ a.run("draft({id:'w_squat_0',value:'95'});discardWorkout()");assert.equal(a.run("Object.keys(DRAFTS).length"),0);
+ a.run("startWorkout();ADJ={kind:'swap',bid:'squat'};render();go('overview');chooseSession('test-b')");
+ assert.equal(a.run('ADJ'),null);assert.doesNotMatch(a.el('app').innerHTML,/id="swapName"/);
+ a.run("ADJ={kind:'swap',bid:'squat'};render()");a.el('w_squat_0').value='200';a.el('r_squat_0').value='8';a.run("logSet('squat',0)");
+ assert.doesNotMatch(a.el('app').innerHTML,/id="swapName"/);
+ a.el('swapName').value='Other';a.run("swapExercise('squat')");assert.equal(a.run('ADJ'),null);assert.equal(a.run('blocksOf(S)[0].name'),'Hack squat');
+});
