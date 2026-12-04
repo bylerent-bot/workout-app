@@ -221,7 +221,7 @@ function connect(){
   const [ep,tok]=c.split('|');
   // /me works for EVERY player — /pull is admin-only and rejected valid friend tokens
   fetch(ep+'/me',{headers:{'Authorization':'Bearer '+tok}}).then(async r=>{
-    if(r.ok){localStorage.setItem('synccfg',c);sv('me',await r.json());alert('Connected. You\'re in.');init()}
+    if(r.ok){localStorage.setItem('synccfg',c);sv('me',await r.json());alert('Connected.');init()}
     else alert('Server rejected that key. Re-copy the whole code and paste it again.');
   }).catch(()=>alert('Can\'t reach the server. Get signal and try again.'));
 }
@@ -302,11 +302,11 @@ function adhocCard(){
     <input id="adWhat" style="width:100%;background:transparent;border:none;border-bottom:2px solid var(--ctrl);color:var(--bone);font:16px var(--fbody);outline:none;padding:8px 0;margin-bottom:10px" placeholder="e.g. jiu jitsu, 5k, pickup ball">
     <div style="display:flex;gap:10px;align-items:center">
       <input id="adMin" inputmode="numeric" placeholder="MIN" size="4" style="width:88px;flex:none;min-width:0;background:transparent;border:none;border-bottom:2px solid var(--ctrl);color:var(--bone);font-family:var(--fnum);font-weight:900;font-size:22px;text-align:center;outline:none;padding:8px 0">
-      <button class="btn small" style="flex:1;margin:0" onclick="logAdhoc()">LOG IT</button></div>
+      <button class="btn small" style="flex:1;margin:0" onclick="logAdhoc()">Log it</button></div>
     <button class="btn small" style="width:100%;margin:12px 0 0" onclick="$('classIn').click()">+ Snap the board — whiteboard / class screenshot</button>
     <input type="file" id="classIn" accept="image/*" multiple style="display:none" onchange="gotClass(this)">
-    ${j('classq',[]).filter(q=>q.date===today()).map(()=>`<div class="label" style="margin-top:10px">READING THE BOARD — LOGS ITSELF IN ~5 MIN…</div>`).join('')}
-    ${list.map(a=>`<div class="statrow"><span>${esc(a.what)}</span><span class="label" style="font-size:11px">${a.min} MIN${a.synced?' · SENT ✓':' · QUEUED'}</span></div>`).join('')}</div>`;
+    ${j('classq',[]).filter(q=>q.date===today()).map(()=>`<div class="label" style="margin-top:10px">Reading the board. It logs itself in about 5 minutes.</div>`).join('')}
+    ${list.map(a=>`<div class="statrow"><span>${esc(a.what)}</span><span class="label" style="font-size:11px">${a.min} min${a.synced?' · Sent':' · Queued'}</span></div>`).join('')}</div>`;
 }
 async function logAdhoc(){
   const min=parseInt($('adMin').value);
@@ -370,7 +370,7 @@ async function checkClassQueue(){
           toastMsg(min>=(window.SCORING?SCORING.T.adhocMinMinutes:20)?'BOARD LOGGED. COUNTS AS A SESSION.':'BOARD LOGGED. SHORT OF A SESSION.');
         }else{
           // coach couldn't read a workout out of it — drop it, don't poll forever
-          toastMsg(m.note||'COULDN\'T READ THE BOARD — LOG IT BY HAND.');
+          toastMsg(m.note||'Couldn\'t read the board. Log it by hand.');
         }
         changed=true;
       }catch(e){remain.push(it)}
@@ -395,7 +395,7 @@ function requestsCard(){
     <div style="display:flex;gap:10px">
       <input id="mreq" style="flex:1;background:transparent;border:none;border-bottom:2px solid var(--ctrl);color:var(--bone);font:16px var(--fbody);outline:none;padding:8px 0" placeholder="e.g. farmer carries, sled pushes">
       <button class="go head" style="border:2px solid var(--ctrl);padding:0 18px;min-height:48px" onclick="sendReq()">Send</button></div>
-    ${reqs.map(r=>`<div class="statrow"><span>${esc(r.t)}</span><span class="label" style="font-size:11px">${esc(r.d)}${r.synced?' · SENT ✓':' · QUEUED'}</span></div>`).join('')}</div>`;
+    ${reqs.map(r=>`<div class="statrow"><span>${esc(r.t)}</span><span class="label" style="font-size:11px">${esc(r.d)}${r.synced?' · Sent':' · Queued'}</span></div>`).join('')}</div>`;
 }
 async function sendReq(){
   const t=$('mreq').value.trim();if(!t)return;
@@ -1289,7 +1289,7 @@ async function renderGear(){
     <div style="display:flex;gap:10px">
       <input id="gnote" style="flex:1;background:transparent;border:none;border-bottom:2px solid var(--ctrl);color:var(--bone);font:16px var(--fbody);outline:none;padding:8px 0" placeholder="e.g. joined Iron Asylum · no 60s, they're 55s">
       <button class="go head" style="border:2px solid var(--ctrl);padding:0 18px;min-height:48px" onclick="gearNote()">Send</button></div>
-    ${notes.map(n=>`<div class="statrow"><span>${esc(n.t)}</span><span class="label" style="font-size:11px">${esc(n.d)}${n.synced?' · SENT ✓':' · QUEUED'}</span></div>`).join('')}</div>`;
+    ${notes.map(n=>`<div class="statrow"><span>${esc(n.t)}</span><span class="label" style="font-size:11px">${esc(n.d)}${n.synced?' · Sent':' · Queued'}</span></div>`).join('')}</div>`;
   if(eq&&eq.categories)for(const c of eq.categories){
     h+=`<div class="card"><div class="exname" style="font-size:16px">${esc(c.name)}</div>`+
       c.items.map(it=>`<div class="statrow" style="border-bottom:1px dotted var(--line2)"><span>${esc(it)}</span></div>`).join('')+`</div>`;
