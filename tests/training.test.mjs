@@ -6,16 +6,17 @@ const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
 function app(seed={},fetcher=async()=>({ok:true,status:200,json:async()=>({})})){
  const data=new Map(Object.entries(seed).map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)]));
  const elements=new Map();
+ const timers=[];
  const el=id=>{if(!elements.has(id))elements.set(id,{id,value:'',innerHTML:'',textContent:'',style:{},classList:{add(){},remove(){}},focus(){}});return elements.get(id)};
  const ctx=vm.createContext({console,Date,Math,Map,Set,URL,Promise,JSON,Number,String,Object,Array,parseInt,parseFloat,Blob,
   localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)},
   document:{getElementById:el,addEventListener(){},body:{dataset:{},classList:{add(){},remove(){}}}},
   location:{hash:'',pathname:'/',hostname:'localhost'},history:{replaceState(){}},navigator:{onLine:true},window:{scrollTo(){}},
-  addEventListener(){},setTimeout(){return 1},clearTimeout(){},setInterval(){return 1},clearInterval(){},
+  addEventListener(){},setTimeout(fn,ms){timers.push({fn,ms});return timers.length},clearTimeout(id){if(timers[id-1])timers[id-1].cleared=true},setInterval(){return 1},clearInterval(){},
   fetch:fetcher,alert(){},confirm:()=>true,prompt:()=>null});
  vm.runInContext(source,ctx);
  const run=code=>vm.runInContext(code,ctx);
- return{run,el,data};
+ return{run,el,data,timers};
 }
 const block={id:'squat',name:'Hack squat',type:'sets',sets:2,targetReps:8,targetWeight:null,rest:120};
 const workout={id:'test-a',title:'Legs',place:'Test gym',time:'45 min',blocks:[block]};
@@ -259,4 +260,31 @@ test('a swap drops the old prescribed weight and typed drafts, and an open form 
  a.run("ADJ={kind:'swap',bid:'squat'};render()");a.el('w_squat_0').value='200';a.el('r_squat_0').value='8';a.run("logSet('squat',0)");
  assert.doesNotMatch(a.el('app').innerHTML,/id="swapName"/);
  a.el('swapName').value='Other';a.run("swapExercise('squat')");assert.equal(a.run('ADJ'),null);assert.equal(a.run('blocksOf(S)[0].name'),'Hack squat');
+});
+
+const queued=a=>{setup(a);a.run("log[S.id].blocks.squat.sets[0]={w:'100',r:'8',done:true};saveNotes('x')")};
+test('a send that never settles does not block later attempts once the lock expires',async()=>{
+ let calls=0;const a=app({synccfg:'https://example.invalid|test'},()=>{calls++;return calls===1?new Promise(()=>{}):Promise.resolve({ok:true,status:200,json:async()=>({})})});queued(a);
+ a.run('flushOutbox()');assert.equal(calls,1);await a.run('flushOutbox()');assert.equal(calls,1);assert.match(a.run('syncLabel()'),/sync pending/);
+ a.run('flushingAt=Date.now()-60000');await a.run('flushOutbox()');assert.equal(calls,2);assert.equal(a.run('outbox().length'),0);assert.equal(a.run('syncLabel()'),'Synced');
+});
+test('a failed send is retried on a timer with no further taps, then stops once the queue is empty',async()=>{
+ let fail=true,calls=0;const a=app({synccfg:'https://example.invalid|test'},async()=>{calls++;if(fail)throw new Error('offline');return{ok:true,status:200,json:async()=>({})}});queued(a);
+ await a.run('flushOutbox()');assert.equal(a.run('outbox().length'),1);
+ const live=()=>a.timers.filter(t=>!t.cleared&&!t.fired&&[5000,15000,60000,300000].includes(t.ms));
+ assert.equal(live().length,1);assert.equal(live()[0].ms,5000);
+ let t=live()[0];t.fired=true;await t.fn();await a.run('Promise.resolve()');await new Promise(r=>setImmediate(r));
+ assert.equal(live().length,1);assert.equal(live()[0].ms,15000);
+ fail=false;t=live()[0];t.fired=true;await t.fn();await new Promise(r=>setImmediate(r));
+ assert.equal(a.run('outbox().length'),0);assert.equal(live().length,0);assert.equal(a.run('syncLabel()'),'Synced');assert.ok(calls>=3);
+});
+test('a refused sync key keeps the sets queued and tapping the status line says why',async()=>{
+ const a=app({synccfg:'https://example.invalid|test'},async()=>({ok:false,status:401}));queued(a);
+ await a.run('retrySync()');assert.equal(a.run('outbox().length'),1);assert.equal(a.run("j('outbox_dead',[]).length"),0);
+ assert.match(a.el('toast').textContent,/did not accept this phone/);a.run("view='workout';render()");assert.match(a.el('app').innerHTML,/<button id="saveState"[^>]*onclick="retrySync\(\)"/);
+});
+test('startup sends queued sets before the plan has loaded',async()=>{
+ const order=[];const a=app({synccfg:'https://example.invalid|test',me:{pid:'patrick',admin:true}},async(url,o)=>{order.push((o?.method||'GET')+' '+String(url).replace('https://example.invalid',''));return{ok:true,status:200,json:async()=>({})}});
+ queued(a);await a.run('flushOutbox()');order.length=0;a.run("log[S.id].blocks.squat.sets[1]={w:'100',r:'8',done:true};autoSync()");
+ const p=a.run('init()');assert.equal(order[0],'POST /log');await p;
 });

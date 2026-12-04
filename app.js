@@ -118,6 +118,7 @@ function shouldReload(){
 }
 async function init(){
   loadFailed=false;initDay=today();
+  flushOutbox(); // before the plan loads: a slow connection must not hold queued sets back
   await refreshMe();
   let sess=null;
   const c=cfg();
@@ -258,7 +259,7 @@ function render(){
   const active=(EXP&&blocksOf(S).find(b=>b.id===EXP))||open||blocksOf(S)[blocksOf(S).length-1];
   const done=blocksOf(S).reduce((n,b)=>n+L.blocks[b.id].sets.filter(st=>st?.done).length,0);
   const total=blocksOf(S).reduce((n,b)=>n+blockTotal(b),0);
-  let h=`<div class="workout-top"><button class="text-button" onclick="go('home')">← Overview</button><span id="saveState" class="save-state">${syncLabel()}</span></div>
+  let h=`<div class="workout-top"><button class="text-button" onclick="go('home')">← Overview</button><button id="saveState" class="save-state" onclick="retrySync()">${syncLabel()}</button></div>
     <div class="workout-title"><p class="eyebrow">IN SESSION <span id="whElapsed">${elapsedMin(L)}</span></p><h1>${esc(sessionTitle(S))}</h1></div>
     <div class="workout-progress"><div class="progress-track"><i style="width:${total?Math.min(100,done/total*100):0}%"></i></div><span>${done} / ${total} sets</span></div>${progressionLine(S)?`<p class="progression-note">${esc(progressionLine(S))}</p>`:''}${S.notes?`<details class="exercise-extra session-notes"><summary>Session notes</summary><p class="muted">${esc(S.notes)}</p></details>`:''}`;
   for(const [bi,b] of blocksOf(S).entries()){
@@ -489,18 +490,40 @@ function markSynced(mark){ // flip the local record's QUEUED tag only after the 
   const it=list.find(x=>x.t===mark.t&&!x.synced);
   if(it){it.synced=true;sv(mark.store,list);if((mark.store==='movereqs'&&view==='today')||(mark.store==='gearnotes'&&view==='gear'))route()}
 }
-let flushing=false;
+// A send that never settles (iOS suspending the app mid-request) must not block every later
+// attempt, so the lock is a start time that expires, each request has a timeout, and anything
+// still queued after a pass is retried on a timer instead of waiting for the next tap.
+let flushingAt=0,flushRun=0,retryT=null,retryN=0,lastSyncErr='';
+const SEND_TIMEOUT=20000,LOCK_EXPIRES=45000,RETRY_STEPS=[5000,15000,60000,300000];
+function sendWithTimeout(url,opts){
+  if(typeof AbortController==='undefined')return fetch(url,opts);
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),SEND_TIMEOUT);
+  return fetch(url,{...opts,signal:ac.signal}).finally(()=>clearTimeout(t));
+}
+function scheduleRetry(){
+  clearTimeout(retryT);retryT=null;
+  if(!cfg()||!outbox().length){retryN=0;return}
+  retryT=setTimeout(()=>{retryT=null;flushOutbox()},RETRY_STEPS[Math.min(retryN++,RETRY_STEPS.length-1)]);
+}
+async function retrySync(){
+  if(!cfg()||!outbox().length)return;
+  retryN=0;flushingAt=0;toastMsg('Trying to sync…');await flushOutbox();
+  if(!outbox().length)toastMsg('Synced.');
+  else toastMsg(lastSyncErr==='401'?'The server did not accept this phone’s sync key. Your sets are still saved here.':lastSyncErr==='server'?'The server had a problem. Your sets are still saved here and will retry.':'No answer from the server. Your sets are still saved here and will retry.');
+}
 async function flushOutbox(depth=0){
-  if(flushing)return;const c=cfg();if(!c)return;
-  flushing=true;
+  if(flushingAt&&Date.now()-flushingAt<LOCK_EXPIRES)return;const c=cfg();if(!c)return;
+  const run=++flushRun;flushingAt=Date.now();
   const passStart=Date.now();
   const [endpoint,token]=c;
   try{
     for(const e of outbox()){
       try{
-        const res=await fetch(endpoint+(e.route||'/log'),{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+        const res=await sendWithTimeout(endpoint+(e.route||'/log'),{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
           body:JSON.stringify(e.body)});
+        if(run!==flushRun)return; // a newer pass took over while this request hung
         if(!res.ok){
+          lastSyncErr=res.status===401?'401':res.status>=500?'server':'';
           // 4xx = the server will NEVER take this entry — park it so it can't poison the
           // queue forever. 401 excepted (fresh player tokens can lag ~60s in KV). 5xx retries.
           if(res.status>=400&&res.status<500&&res.status!==401){
@@ -511,20 +534,26 @@ async function flushOutbox(depth=0){
         }
         // remove ONLY the exact version we sent — if Finish replaced this entry mid-flight, the newer snapshot survives
         sv('outbox',outbox().filter(x=>!(x.id===e.id&&x.v===e.v)));
+        lastSyncErr='';
         markSynced(e.mark);
         if(e.body.sessionId&&e.body.log&&log[e.body.sessionId]&&!outbox().some(x=>x.id===e.id)){
           log[e.body.sessionId].synced=true;store.save(log);
           updateSaveState();
         }
-      }catch(err){/* still offline — keep it queued */}
+      }catch(err){lastSyncErr='network'/* no answer, keep it queued */}
     }
-  }finally{flushing=false;updateSaveState()}
+  }finally{if(run===flushRun){flushingAt=0;updateSaveState()}}
+  if(run!==flushRun)return;
   // work that arrived during the pass gets one immediate follow-up flush
   if(depth<1&&outbox().some(x=>x.v>=passStart))await flushOutbox(depth+1);
+  if(depth<1)scheduleRetry();
 }
-addEventListener('online',flushOutbox);
+addEventListener('online',()=>flushOutbox());
+addEventListener('pageshow',()=>flushOutbox());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){
   flushOutbox();
+  // the radio is often not back yet on the first tick after a resume
+  setTimeout(()=>{if(outbox().length){retryN=0;flushOutbox()}},2500);
   // iOS keeps a suspended PWA alive across midnight — resumed on a NEW local day, re-pick
   if(shouldReload())init();
   // iOS also freezes the feedback polls on background — restart any with work still queued
