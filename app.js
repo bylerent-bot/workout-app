@@ -254,18 +254,18 @@ function render(){
   if(L.completed)return renderDone();
   if(!L.revealed){renderHome();return}
   const isDone=b=>{const x=L.blocks[b.id];return x.skipped||(x.sets.filter(st=>st?.done).length>=blockTotal(b))};
-  const open=S.blocks.find(b=>!isDone(b));
-  const active=(EXP&&S.blocks.find(b=>b.id===EXP))||open||S.blocks[S.blocks.length-1];
-  const done=S.blocks.reduce((n,b)=>n+L.blocks[b.id].sets.filter(st=>st?.done).length,0);
-  const total=S.blocks.reduce((n,b)=>n+blockTotal(b),0);
+  const open=blocksOf(S).find(b=>!isDone(b));
+  const active=(EXP&&blocksOf(S).find(b=>b.id===EXP))||open||blocksOf(S)[blocksOf(S).length-1];
+  const done=blocksOf(S).reduce((n,b)=>n+L.blocks[b.id].sets.filter(st=>st?.done).length,0);
+  const total=blocksOf(S).reduce((n,b)=>n+blockTotal(b),0);
   let h=`<div class="workout-top"><button class="text-button" onclick="go('home')">← Overview</button><span id="saveState" class="save-state">${syncLabel()}</span></div>
     <div class="workout-title"><p class="eyebrow">IN SESSION <span id="whElapsed">${elapsedMin(L)}</span></p><h1>${esc(sessionTitle(S))}</h1></div>
     <div class="workout-progress"><div class="progress-track"><i style="width:${total?Math.min(100,done/total*100):0}%"></i></div><span>${done} / ${total} sets</span></div>${progressionLine(S)?`<p class="progression-note">${esc(progressionLine(S))}</p>`:''}${S.notes?`<details class="exercise-extra session-notes"><summary>Session notes</summary><p class="muted">${esc(S.notes)}</p></details>`:''}`;
-  for(const [bi,b] of S.blocks.entries()){
+  for(const [bi,b] of blocksOf(S).entries()){
     const bl=L.blocks[b.id],finished=isDone(b);
-    if(b!==active){h+=`<button class="exercise-collapsed" onclick="EXP='${esc(b.id)}';render()"><span class="exercise-number ${finished?'complete':''}">${finished?'✓':String(bi+1).padStart(2,'0')}</span><span><strong>${esc(b.name)}</strong><small>${bl.skipped?'Skipped':`${bl.sets.filter(x=>x?.done).length} of ${blockTotal(b)} sets`}</small></span><span class="chevron">⌄</span></button>`;continue}
+    if(b.id!==active.id){h+=`<button class="exercise-collapsed" onclick="EXP='${esc(b.id)}';render()"><span class="exercise-number ${finished?'complete':''}">${finished?'✓':String(bi+1).padStart(2,'0')}</span><span><strong>${esc(b.name)}</strong><small>${bl.skipped?'Skipped':`${bl.sets.filter(x=>x?.done).length} of ${blockTotal(b)} sets`}</small></span><span class="chevron">⌄</span></button>`;continue}
     const last=lastExercise(b);
-    h+=`<section class="exercise-active"><div class="section-top"><span class="eyebrow">EXERCISE ${bi+1} OF ${S.blocks.length}</span>${howto(b)}</div><h2>${esc(b.name)}</h2><p class="prescription">${esc(b.detail||'')}</p>
+    h+=`<section class="exercise-active"><div class="section-top"><span class="eyebrow">EXERCISE ${bi+1} OF ${blocksOf(S).length}</span>${howto(b)}</div><h2>${esc(b.name)}</h2><p class="prescription">${esc(b.detail||'')}</p>${adjustControls(b,L)}
       ${last?`<div class="last-result"><span>Last time <small>${shortDate(last.at)}</small></span><strong>${esc(formatSets(last.sets))}</strong></div>`:'<p class="first-time">No previous sets logged for this exercise.</p>'}`;
     if(bl.skipped){h+=`<p class="muted">Skipped for this workout.</p><button class="btn small" onclick="undoSkip('${esc(b.id)}')">Add back to workout</button></section>`;continue}
     if(b.type==='timed'){
@@ -289,9 +289,11 @@ function render(){
           <button class="set-log" aria-label="${d.done?'Update':'Log'} set ${i+1}" onclick="${work?'logWork':'logSet'}('${b.id}',${i})">${d.done?'✓':'+'}</button></div>`;
       }
     }
+    if(['sets','work'].includes(b.type||'sets')&&!bl.skipped)h+=`<div class="set-adjust"><button class="text-button" onclick="addSet('${esc(b.id)}')">+ Add a set</button>${canRemoveSet(b,L)?`<button class="text-button" onclick="removeSet('${esc(b.id)}')">Remove last set</button>`:''}</div>`;
     h+=`<div class="exercise-tools"><label>Rest <select aria-label="Rest time" onchange="setRest('${b.id}',this.value)">${[...new Set([0,30,60,90,120,150,180,240,300,restFor(b)])].sort((a,b)=>a-b).map(n=>`<option value="${n}" ${restFor(b)===n?'selected':''}>${n===0?'Off':n<60?n+'s':(n/60)+' min'}</option>`).join('')}</select></label><button class="text-button" onclick="skipBlock('${b.id}')">Skip exercise</button></div>
       <details class="exercise-extra"><summary>Form video & coaching</summary>${S.formCue?`<p class="muted">${esc(S.formCue)}</p>`:''}<button class="btn small" onclick="film('${b.id}')">${bl.uploading?'Uploading…':bl.uploads?.length?'Add another clip':'Add a form video or photo'}</button><input type="file" id="f_${b.id}" accept="video/*,image/*" hidden onchange="gotClip('${b.id}',this)">${bl.uploads?.length?'<p class="good">Uploaded. Feedback appears in More → Form review.</p>':''}${bl.uploadError?'<p class="warn">Upload failed. Your clip has not been saved.</p>':''}</details></section>`;
   }
+  h+=ADJ?.kind==='add'?`<section class="adjust-form"><label class="field-label" for="addName">Exercise to add</label><input class="measure-input" id="addName" maxlength="80" placeholder="Exercise or machine name" autocomplete="off"><label class="field-label" for="addSets">Sets</label><select id="addSets" aria-label="Number of sets">${[1,2,3,4,5,6].map(n=>`<option value="${n}" ${n===2?'selected':''}>${n}</option>`).join('')}</select><button class="btn primary" onclick="addExercise()">Add to this workout</button><button class="btn small" onclick="ADJ=null;render()">Cancel</button></section>`:`<button class="btn small add-exercise" onclick="ADJ={kind:'add'};render();$('addName')?.focus()">+ Add an exercise</button>`;
   h+=`<section class="session-wrap"><h2>Finish workout</h2><p class="muted">You can add an effort rating, energy rating or note before finishing.</p><div class="rating-grid"><label>Effort<select aria-label="Session effort" onchange="pick('rpe',Number(this.value)||null)"><option value="">Optional</option>${Array.from({length:10},(_,i)=>`<option value="${i+1}" ${L.rpe===i+1?'selected':''}>${i+1} / 10${i===9?' · Maximum':''}</option>`).join('')}</select></label><label>Energy<select aria-label="Session energy" onchange="pick('feel',Number(this.value)||null)"><option value="">Optional</option>${Array.from({length:10},(_,i)=>`<option value="${i+1}" ${L.feel===i+1?'selected':''}>${i+1} / 10</option>`).join('')}</select></label></div><label class="field-label" for="notes">Workout note</label><textarea id="notes" placeholder="Anything to remember next time?" oninput="saveNotes(this.value)">${esc(L.notes||'')}</textarea><button class="btn primary" onclick="finish()">Finish workout <span>✓</span></button><div id="finishConfirm" aria-live="polite"></div>${hasLoggedWork(L)?'':`<button class="btn small" onclick="discardWorkout()">Leave without saving</button>`}<p class="autosave-note">Logged sets and notes save automatically on this device.</p></section>`;
   $('app').innerHTML=h;
 }
@@ -427,7 +429,7 @@ function logSet(bid,i){
   delete DRAFTS[`w_${bid}_${i}`];delete DRAFTS[`r_${bid}_${i}`];
   const lb=Math.round(setLbs(bl.sets[i])*(parseFloat(r)||0));
   toastMsg('Set saved');
-  advanceExercise(bid);clearBlockDrafts(bid,i);store.save(log);autoSync();startTimer(restFor(S.blocks.find(b=>b.id===bid)));render();
+  advanceExercise(bid);clearBlockDrafts(bid,i);store.save(log);autoSync();startTimer(restFor(blocksOf(S).find(b=>b.id===bid)));render();
 }
 function logCheck(bid){
   const bl=log[S.id].blocks[bid];
@@ -437,7 +439,7 @@ function logCheck(bid){
   advanceExercise(bid);store.save(log);autoSync();render();
 }
 function logWork(bid,i){
-  const b=S.blocks.find(x=>x.id===bid);
+  const b=blocksOf(S).find(x=>x.id===bid);
   if(!validWeight($(`w_${bid}_${i}`).value))return;
   const bl=log[S.id].blocks[bid];
   bl.sets[i]={w:$(`w_${bid}_${i}`).value.trim(),u:unit(),done:true,at:new Date().toISOString()};
@@ -452,7 +454,7 @@ function maskTime(v){
 function timeIn(el){el.value=maskTime(el.value);draft(el)}
 function logTimed(bid){
   const bl=log[S.id].blocks[bid];
-  const b=S.blocks.find(x=>x.id===bid);
+  const b=blocksOf(S).find(x=>x.id===bid);
   let t=$(`t_${bid}`).value.trim();
   if(!t){$(`t_${bid}`).focus();return}
   if(((b&&b.metric)||'min')==='min')t=maskTime(t);
@@ -461,7 +463,7 @@ function logTimed(bid){
   advanceExercise(bid);store.save(log);autoSync();render();
 }
 function logMeasure(bid){
-  const b=S.blocks.find(x=>x.id===bid);
+  const b=blocksOf(S).find(x=>x.id===bid);
   const d={done:true,at:new Date().toISOString()};
   for(const m of (b.measures||[])){d[m.id]=$(`m_${bid}_${m.id}`).value;clearDraft(`m_${bid}_${m.id}`)}
   log[S.id].blocks[bid].sets[0]=d;
@@ -595,7 +597,7 @@ async function finish(confirmed=false){
   const L=log[S.id];
   const anyDone=Object.values(L.blocks).some(bl=>(bl.sets||[]).some(s=>s&&s.done));
 
-  const remaining=S.blocks.reduce((n,b)=>n+(L.blocks[b.id].skipped?0:Math.max(0,blockTotal(b)-L.blocks[b.id].sets.filter(st=>st?.done).length)),0);
+  const remaining=blocksOf(S).reduce((n,b)=>n+(L.blocks[b.id].skipped?0:Math.max(0,blockTotal(b)-L.blocks[b.id].sets.filter(st=>st?.done).length)),0);
   if(!confirmed&&(!anyDone||remaining)){
     $('finishConfirm').innerHTML=`<div class="finish-confirm"><p>${anyDone?`${remaining} sets remaining. Save what you’ve logged?`:'No sets logged yet. Save an empty workout?'}</p><button class="btn primary" onclick="finish(true)">Save & finish</button><button class="btn small" onclick="$('finishConfirm').innerHTML=''">Keep training</button></div>`;
     $('finishConfirm').scrollIntoView?.({block:'nearest',behavior:'smooth'});return;
@@ -677,7 +679,7 @@ function loadoutStamp(vol){
 function benchTalkFor(L){
   if(!window.BENCHTALK||!S)return '';
   const lines=[];
-  for(const b of S.blocks){
+  for(const b of blocksOf(S)){
     const bl=L.blocks[b.id];if(!bl)continue;
     const name=b.name.toLowerCase();
     if(/deadlift/.test(name)){
@@ -701,7 +703,7 @@ function benchTalkFor(L){
 /* day score — engine in game/scoring.js; history built from local completed sessions */
 function hardMinutesOf(L,sess){
   let min=0;
-  for(const b of sess.blocks){
+  for(const b of blocksOf(sess)){
     const bl=L.blocks[b.id];if(!bl||!bl.sets[0]||!bl.sets[0].done)continue;
     if(b.type==='timed'&&(b.metric||'min')==='min'){
       const t=String(bl.sets[0].time||'').split(':');
@@ -901,10 +903,10 @@ function renderHome(){
   const date=new Date().toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'});
   let h=pageHeading(esc(date),'Today’s workout');
   if(S){
-    const total=S.blocks.reduce((n,b)=>n+blockTotal(b),0);
+    const total=blocksOf(S).reduce((n,b)=>n+blockTotal(b),0);
     const done=Object.values(L?.blocks||{}).reduce((n,b)=>n+b.sets.filter(st=>st?.done).length,0);
-    h+=`<section class="session-hero"><div class="section-top"><span class="eyebrow">${completed?'COMPLETED TODAY':L?.revealed?'IN PROGRESS':'UP NEXT'}</span><span class="session-type">${esc(S.place||'Your gym')}</span></div><h2>${esc(sessionTitle(S))}</h2><p class="hero-meta">${esc(S.time||'At your pace')} <span>·</span> ${S.blocks.length} exercises <span>·</span> ${total} sets</p><div class="hero-divider"></div><div class="hero-bottom"><span>${completed?'Workout saved.':L?.revealed?`${done} sets logged.`:'No sets logged yet.'}</span><span class="hero-arrow" aria-hidden="true">↗</span></div><button class="btn primary" onclick="${completed?"go('today')":"startWorkout()"}">${completed?'View workout':L?.revealed?'Resume workout':'Start workout'} <span aria-hidden="true">→</span></button></section>
-      <div class="section-top section-heading"><h2>The workout</h2><button class="text-button" onclick="go('plan')">View plan ↗</button></div><div class="preview-list">${S.blocks.map((b,i)=>`<div class="preview-row"><span class="exercise-number">${String(i+1).padStart(2,'0')}</span><div><strong>${esc(b.name)}</strong><small>${esc(b.type==='sets'&&repRange(b)?repRange(b)+' reps'+(b.targetWeight!=null?' · '+targetIn(b.targetWeight)+' '+unit():''):blockSummary(b))}</small></div><span class="preview-sets">${blockTotal(b)} <small>${blockTotal(b)===1?'set':'sets'}</small></span></div>`).join('')}</div>`;
+    h+=`<section class="session-hero"><div class="section-top"><span class="eyebrow">${completed?'COMPLETED TODAY':L?.revealed?'IN PROGRESS':'UP NEXT'}</span><span class="session-type">${esc(S.place||'Your gym')}</span></div><h2>${esc(sessionTitle(S))}</h2><p class="hero-meta">${esc(S.time||'At your pace')} <span>·</span> ${blocksOf(S).length} exercises <span>·</span> ${total} sets</p><div class="hero-divider"></div><div class="hero-bottom"><span>${completed?'Workout saved.':L?.revealed?`${done} sets logged.`:'No sets logged yet.'}</span><span class="hero-arrow" aria-hidden="true">↗</span></div><button class="btn primary" onclick="${completed?"go('today')":"startWorkout()"}">${completed?'View workout':L?.revealed?'Resume workout':'Start workout'} <span aria-hidden="true">→</span></button></section>
+      <div class="section-top section-heading"><h2>The workout</h2><button class="text-button" onclick="go('plan')">View plan ↗</button></div><div class="preview-list">${blocksOf(S).map((b,i)=>`<div class="preview-row"><span class="exercise-number">${String(i+1).padStart(2,'0')}</span><div><strong>${esc(b.name)}</strong><small>${esc(b.type==='sets'&&repRange(b)?repRange(b)+' reps'+(b.targetWeight!=null?' · '+targetIn(b.targetWeight)+' '+unit():''):blockSummary(b))}</small></div><span class="preview-sets">${blockTotal(b)} <small>${blockTotal(b)===1?'set':'sets'}</small></span></div>`).join('')}</div>`;
   }else h+=`<section class="card empty-state"><h2>${loadFailed?'Your plan is unavailable':awaitingCoach?'No training plan yet':'Training block complete'}</h2><p>${loadFailed?'Reconnect and try again. Any saved workouts are still on this device.':awaitingCoach?'Your coach has your setup. Check back for your first training block.':'There are no workouts left in your current block. You can still log another activity below.'}</p><button class="btn small" onclick="init()">Refresh plan</button></section>`;
   h+=`<button class="btn" onclick="go('plan')">Choose another workout</button>`;
   h+=weekCard()+connectBanner()+`<details class="other-activity"><summary>Log a walk, class or other activity <span>+</span></summary>${adhocCard()}</details>`;
@@ -913,7 +915,7 @@ function renderHome(){
 function weekCard(){const count=weekCount(),target=weekTarget();return `<section class="week-card"><div><p class="eyebrow">THIS WEEK</p><h2>${count} <span>/ ${target} sessions</span></h2></div><div class="week-dots" aria-label="${count} of ${target} weekly sessions">${Array.from({length:Math.max(target,count)},(_,i)=>`<i class="${i<count?'filled':''}">${i<count?'✓':i+1}</i>`).join('')}</div></section>`}
 function renderPlan(){
   $('app').innerHTML=pageHeading('TRAINING','Workout plan','Choose any workout on any day, including rest days. Starting a planned workout moves it forward; an extra workout gets its own log.')+
-    `<section class="card"><h2>Extra workout</h2><p class="muted">Choose a workout to repeat without using a future session. If the same muscles are still sore or your performance is down, choose another workout or rest.</p>${[...new Map(ALLSESS.filter(s=>!s.extra).map(s=>[s.templateId||sessionTitle(s).replace(/ · Week \d+$/,''),s])).values()].map(s=>`<button class="btn small" onclick="startExtraWorkout('${s.id}')">${esc(s.templateId||sessionTitle(s).replace(/ · Week \d+$/,''))}</button>`).join('')}</section><div class="plan-list">${ALLSESS.map((s,i)=>{const L=log[s.id];return `<details class="plan-card" ${s.id===S?.id?'open':''}><summary><span class="exercise-number">${String(i+1).padStart(2,'0')}</span><span><small>${L?.completed?'Completed':s.id===S?.id?'Next workout':'Upcoming'}</small><strong>${esc(sessionTitle(s))}</strong></span><span class="chevron">⌄</span></summary><div class="plan-body"><p class="muted">${esc(s.place||'Your gym')} · ${esc(s.time||'')}</p>${s.date?`<p class="program-date">Program dated ${esc(s.date)}</p>`:''}${s.blocks.map(b=>`<div class="plan-exercise"><strong>${esc(b.name)}</strong><span>${esc(blockSummary(b))}</span></div>`).join('')}${L?.completed?`<p class="muted">Completed ${shortDate(L.completedAt)}</p>`:`<button class="btn ${s.id===S?.id?'primary':'small'}" onclick="chooseSession('${s.id}')">${s.id===S?.id?'Start / resume workout':'Train this workout'}</button>`}</div></details>`}).join('')||'<p class="muted">Your published workouts will appear here.</p>'}</div>`;
+    `<section class="card"><h2>Extra workout</h2><p class="muted">Choose a workout to repeat without using a future session. If the same muscles are still sore or your performance is down, choose another workout or rest.</p>${[...new Map(ALLSESS.filter(s=>!s.extra).map(s=>[s.templateId||sessionTitle(s).replace(/ · Week \d+$/,''),s])).values()].map(s=>`<button class="btn small" onclick="startExtraWorkout('${s.id}')">${esc(s.templateId||sessionTitle(s).replace(/ · Week \d+$/,''))}</button>`).join('')}</section><div class="plan-list">${ALLSESS.map((s,i)=>{const L=log[s.id];return `<details class="plan-card" ${s.id===S?.id?'open':''}><summary><span class="exercise-number">${String(i+1).padStart(2,'0')}</span><span><small>${L?.completed?'Completed':s.id===S?.id?'Next workout':'Upcoming'}</small><strong>${esc(sessionTitle(s))}</strong></span><span class="chevron">⌄</span></summary><div class="plan-body"><p class="muted">${esc(s.place||'Your gym')} · ${esc(s.time||'')}</p>${s.date?`<p class="program-date">Program dated ${esc(s.date)}</p>`:''}${blocksOf(s).map(b=>`<div class="plan-exercise"><strong>${esc(b.name)}</strong><span>${esc(blockSummary(b))}</span></div>`).join('')}${L?.completed?`<p class="muted">Completed ${shortDate(L.completedAt)}</p>`:`<button class="btn ${s.id===S?.id?'primary':'small'}" onclick="chooseSession('${s.id}')">${s.id===S?.id?'Start / resume workout':'Train this workout'}</button>`}</div></details>`}).join('')||'<p class="muted">Your published workouts will appear here.</p>'}</div>`;
 }
 function chooseSession(id){const next=ALLSESS.find(s=>s.id===id);if(!next)return;if(log[id]?.completed)return startExtraWorkout(id);S=next;EXP=null;sv('offer',{d:today(),sid:id});startWorkout()}
 function extraSessions(){return j('extraSessions:'+me().pid,[])}
@@ -938,17 +940,62 @@ function applyReportedCompletions(){
   }
   store.save(log);sv('completionReports:'+me().pid,seen);
 }
+/* In-workout changes. The plan stays as published; what was actually done is kept on the session's own log
+   (swaps, added, extraSets), so history, sync and restore all see the workout as it was trained. */
+function blocksOf(s){
+  const base=s?.blocks||[],L=s&&log[s.id];
+  if(!L||(!L.swaps&&!L.added&&!L.extraSets))return base;
+  return base.map(b=>{
+    let x=b;const sw=L.swaps?.[b.id],ex=Number(L.extraSets?.[b.id])||0;
+    if(sw)x={...x,name:sw.name,exerciseId:undefined,howto:undefined,swappedFrom:b.name,detail:`${blockTotal(b)+ex} ${blockTotal(b)+ex===1?'set':'sets'}${repRange(b)?' × '+repRange(b)+' reps':''}. In place of ${b.name}.`};
+    if(ex>0)x={...x,sets:blockTotal(b)+ex};
+    return x;
+  }).concat(Array.isArray(L.added)?L.added:[]);
+}
+let ADJ=null; // open inline form: {kind:'swap',bid} or {kind:'add'}
+function blockHasSets(L,bid){return (L.blocks?.[bid]?.sets||[]).some(st=>st&&st.done)}
+function adjustSaved(){const L=log[S.id];ADJ=null;if(hasLoggedWork(L))autoSync();else store.save(log);render()}
+function swapExercise(bid){
+  const L=ensureSession(),name=String($('swapName')?.value||'').trim().slice(0,80),b=(S.blocks||[]).find(x=>x.id===bid);
+  if(!b||blockHasSets(L,bid))return;
+  if(!name){toastMsg('Enter the exercise you are doing instead.');return}
+  if(name.toLowerCase()===b.name.trim().toLowerCase()){undoSwap(bid);return}
+  (L.swaps||={})[bid]={name,from:b.name};clearBlockDrafts(bid,0);adjustSaved();
+}
+function undoSwap(bid){const L=log[S.id];if(!L?.swaps?.[bid]||blockHasSets(L,bid)){ADJ=null;render();return}delete L.swaps[bid];if(!Object.keys(L.swaps).length)delete L.swaps;adjustSaved()}
+function addExercise(){
+  const L=ensureSession(),name=String($('addName')?.value||'').trim().slice(0,80),sets=Math.min(8,Math.max(1,parseInt($('addSets')?.value)||2));
+  if(!name){toastMsg('Enter the exercise name.');return}
+  const id='add-'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  (L.added||=[]).push({id,name,type:'sets',sets,targetReps:null,targetWeight:null,rest:120,film:false,added:true,detail:'Added during this workout.'});
+  L.blocks[id]={sets:[],skipped:false};EXP=id;adjustSaved();
+}
+function removeAdded(bid){const L=log[S.id];if(!L?.added||blockHasSets(L,bid))return;L.added=L.added.filter(b=>b.id!==bid);if(!L.added.length)delete L.added;delete L.blocks[bid];if(EXP===bid)EXP=null;adjustSaved()}
+function addSet(bid){
+  const L=ensureSession(),own=(L.added||[]).find(b=>b.id===bid);
+  if(own)own.sets=Math.min(12,(Number(own.sets)||1)+1);
+  else{const b=(S.blocks||[]).find(x=>x.id===bid);if(!b||!['sets','work'].includes(b.type||'sets'))return;const cur=Number((L.extraSets||={})[bid])||0;if(blockTotal(b)+cur>=12)return;L.extraSets[bid]=cur+1}
+  EXP=bid;adjustSaved();
+}
+function removeSet(bid){
+  const L=log[S.id],own=(L.added||[]).find(b=>b.id===bid),b=blocksOf(S).find(x=>x.id===bid);if(!b)return;
+  const last=blockTotal(b)-1;if(L.blocks[bid]?.sets?.[last]?.done)return;
+  if(own){if((Number(own.sets)||1)<=1)return;own.sets--}
+  else{const cur=Number(L.extraSets?.[bid])||0;if(cur<=0)return;if(cur===1){delete L.extraSets[bid];if(!Object.keys(L.extraSets).length)delete L.extraSets}else L.extraSets[bid]=cur-1}
+  if(L.blocks[bid]?.sets)L.blocks[bid].sets.length=Math.min(L.blocks[bid].sets.length,last);
+  clearBlockDrafts(bid,last);EXP=bid;adjustSaved();
+}
 function hasLoggedWork(L){return Object.values(L?.blocks||{}).some(bl=>bl.skipped||(bl.sets||[]).some(st=>st&&st.done))}
 // Back out of a workout opened by mistake. Only offered before any set is logged, so it can never drop work.
 function discardWorkout(){
   if(!S)return;const L=log[S.id];if(L&&(L.completed||hasLoggedWork(L)))return;
-  const id=S.id;stopTimer();clearTimeout(autoT);
+  const id=S.id;ADJ=null;stopTimer();clearTimeout(autoT);
   sv('outbox',outbox().filter(e=>e.id!=='s:'+id));
   if(S.extra){
     delete log[id];sv('extraSessions:'+me().pid,extraSessions().filter(x=>x.id!==id));
     const archive=j('sessionArchive',{});delete archive[id];sv('sessionArchive',archive);
     ALLSESS=ALLSESS.filter(x=>x.id!==id);
-  }else if(L){L.revealed=false;delete L.revealedAt;delete L.notes;delete L.rpe;delete L.feel}
+  }else if(L){for(const b of L.added||[])delete L.blocks[b.id];L.revealed=false;for(const k of ['revealedAt','notes','rpe','feel','swaps','added','extraSets'])delete L[k]}
   store.save(log);localStorage.removeItem('offer');EXP=null;S=pickDailySession();go('home');toastMsg('Workout left. Nothing was saved.');
 }
 // The clock starts when training starts: a workout opened earlier with nothing logged gets a fresh start time.
@@ -1133,7 +1180,7 @@ function renderTrophy(){
     const L=log[s.id];if(!L||!L.completed)continue;
     done++;
     const {vol}=sessionStats(L);lifetime+=vol;
-    for(const b of s.blocks){
+    for(const b of blocksOf(s)){
       const bl=L.blocks[b.id];if(!bl)continue;
       for(const st of (bl.sets||[])){const w=setLbs(st);if(w&&(!prs[b.name]||w>prs[b.name])){prs[b.name]=w}}
     }
@@ -1508,7 +1555,7 @@ function rmFuel(i){
 /* Training UI helpers. Existing wlog keys and server payloads remain compatible. */
 function ensureSession(){
   const L=log[S.id]||(log[S.id]={revealed:false,blocks:{},completed:false});
-  L.blocks||={};for(const b of S.blocks)L.blocks[b.id]||={sets:[],skipped:false};
+  L.blocks||={};for(const b of blocksOf(S))L.blocks[b.id]||={sets:[],skipped:false};
   return L;
 }
 function sessionTitle(s){return s.title||s.name||(s.phase||'Workout').replace(/^Phase \d+\s*[·:]\s*/,'').replace(/^Session \d+\s*\((.*)\)$/,'$1').replace(/^Reboot [A-Z]\s*[—·-]\s*/,'')}
@@ -1517,6 +1564,16 @@ function blockTotal(b){return ['timed','check','measure'].includes(b.type)?1:Num
 function repRange(b){if(b.targetReps)return String(b.targetReps);const m=/(?:×|\bx)\s*(\d+(?:\s*[–-]\s*\d+)?)\s*reps?\b/i.exec(b.detail||'');return m?m[1].replace(/\s+/g,''):''}
 // The load rule for the session: an explicit field wins, otherwise the sentences of the session notes that state it.
 function progressionLine(s){if(!s)return'';if(s.progression)return String(s.progression);return String(s.notes||'').split(/\.\s+(?=[A-Z])/).map(x=>x.trim().replace(/\.$/,'')).filter(x=>/working weight|increase by|per hand/i.test(x)).map(x=>x+'.').join(' ')}
+function canRemoveSet(b,L){const own=(L.added||[]).some(x=>x.id===b.id),extra=own?blockTotal(b)>1:(Number(L.extraSets?.[b.id])||0)>0;return extra&&!L.blocks[b.id]?.sets?.[blockTotal(b)-1]?.done}
+function adjustControls(b,L){
+  if(L.blocks[b.id]?.skipped)return '';
+  const id=esc(b.id),logged=blockHasSets(L,b.id);
+  if(b.added)return logged?'':`<div class="adjust-row"><button class="text-button" onclick="removeAdded('${id}')">Remove this exercise</button></div>`;
+  if(!['sets','work'].includes(b.type||'sets'))return '';
+  if(ADJ?.kind==='swap'&&ADJ.bid===b.id)return `<div class="adjust-form"><label class="field-label" for="swapName">Doing something else instead?</label><input class="measure-input" id="swapName" maxlength="80" placeholder="Exercise or machine name" autocomplete="off"><button class="btn primary" onclick="swapExercise('${id}')">Use this for today</button><button class="btn small" onclick="ADJ=null;render()">Cancel</button></div>`;
+  if(logged)return '';
+  return `<div class="adjust-row">${b.swappedFrom?`<button class="text-button" onclick="undoSwap('${id}')">Back to ${esc(b.swappedFrom)}</button>`:''}<button class="text-button" onclick="ADJ={kind:'swap',bid:'${id}'};render();$('swapName')?.focus()">${b.swappedFrom?'Change again':'Swap exercise'}</button></div>`;
+}
 function blockSummary(b){return b.type==='timed'?b.detail||'Timed effort':b.type==='check'?'Complete at your pace':b.type==='measure'?'Record measurements':`${blockTotal(b)} ${blockTotal(b)===1?'set':'sets'}${repRange(b)?' × '+repRange(b)+' reps':''}${b.targetWeight!=null?' · '+targetIn(b.targetWeight)+' '+unit():''}`}
 function shortDate(at){const d=new Date(/^\d{4}-\d{2}-\d{2}$/.test(at)?at+'T12:00:00':at);return Number.isNaN(d.getTime())?'Date unavailable':d.toLocaleDateString([],{month:'short',day:'numeric'})}
 function sessionLibrary(){const all=new Map(Object.values(j('sessionArchive',{})).map(s=>[s.id,s]));for(const s of ALLSESS)all.set(s.id,s);return [...all.values()]}
@@ -1525,7 +1582,7 @@ function exerciseHistory(){
   const groups=new Map();
   for(const s of sessionLibrary()){
     const L=log[s.id];if(!L?.completed)continue;
-    for(const b of s.blocks){
+    for(const b of blocksOf(s)){
       const sets=(L.blocks?.[b.id]?.sets||[]).filter(st=>st?.done&&(st.r||st.w));if(!sets.length)continue;
       const key=exerciseKey(b);if(!groups.has(key))groups.set(key,{key,name:b.name,entries:[]});
       groups.get(key).entries.push({sid:s.id,at:L.completedAt,sets});
@@ -1541,7 +1598,7 @@ function clearBlockDrafts(bid,i){for(const u of ['lb','kg'])for(const kind of ['
 // A note or rating alone stays on the device until work is logged, so a workout left before any set leaves nothing on the server.
 function saveNotes(value){if(!S)return;log[S.id].notes=value;if(hasLoggedWork(log[S.id]))autoSync();else store.save(log)}
 function restFor(b){const n=parseFloat(j('restTimes',{})[exerciseKey(b)]??b.rest??90);return Number.isFinite(n)&&n>=0?n:90}
-function setRest(bid,n){const b=S.blocks.find(x=>x.id===bid);if(!b)return;const prefs=j('restTimes',{});prefs[exerciseKey(b)]=Number(n);sv('restTimes',prefs)}
+function setRest(bid,n){const b=blocksOf(S).find(x=>x.id===bid);if(!b)return;const prefs=j('restTimes',{});prefs[exerciseKey(b)]=Number(n);sv('restTimes',prefs)}
 function undoSkip(id){log[S.id].blocks[id].skipped=false;autoSync();render()}
 function validWeight(v){if(v.trim()==='')return true;const n=Number(v);if(!Number.isFinite(n)||n<0){toastMsg('Enter a valid weight, or leave it blank for bodyweight.');return false}return true}
 function syncLabel(){
@@ -1554,8 +1611,8 @@ function updateSaveState(){const el=$('saveState');if(el)el.textContent=syncLabe
 
 function clearDraft(id){for(const u of ['lb','kg'])delete DRAFTS[`${S.id}:${u}:${id}`];sv('setdrafts',DRAFTS)}
 function advanceExercise(bid){
-  const i=S.blocks.findIndex(b=>b.id===bid),L=log[S.id];
+  const i=blocksOf(S).findIndex(b=>b.id===bid),L=log[S.id];
   const unfinished=b=>!L.blocks[b.id].skipped&&L.blocks[b.id].sets.filter(st=>st?.done).length<blockTotal(b);
-  const next=S.blocks.slice(i).find(unfinished)||S.blocks.slice(0,i).find(unfinished);
+  const next=blocksOf(S).slice(i).find(unfinished)||blocksOf(S).slice(0,i).find(unfinished);
   EXP=next?.id||bid;
 }

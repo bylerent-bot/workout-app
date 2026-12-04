@@ -202,3 +202,45 @@ test('overview keeps a prescribed load beside the rep range, and the load rule s
  assert.match(a.el('app').innerHTML,/<small>8 reps · 221 lb<\/small>/);
  assert.equal(a.run("progressionLine({notes:'Monday template. Increase by 2.5 lb e.g. on rows. Use approx. 5 lb per hand.'})"),'Increase by 2.5 lb e.g. on rows. Use approx. 5 lb per hand.');
 });
+test('an exercise can be swapped for this workout only, before any set is logged, and history follows the swap',()=>{
+ const two={...workout,blocks:[block,{...block,id:'press',name:'Leg press'}]};
+ const a=app();a.run(`ALLSESS=${JSON.stringify([two,{...two,id:'test-b'}])};S=ALLSESS[0];ensureSession();startWorkout()`);
+ assert.match(a.el('app').innerHTML,/Swap exercise/);
+ a.run("ADJ={kind:'swap',bid:'squat'};render()");a.el('swapName').value='  Pendulum squat <b> ';a.run("swapExercise('squat')");
+ assert.equal(a.run('blocksOf(S)[0].name'),'Pendulum squat <b>');assert.equal(a.run('S.blocks[0].name'),'Hack squat');assert.equal(a.run('ALLSESS[1].blocks[0].name'),'Hack squat');
+ const h=a.el('app').innerHTML;assert.match(h,/Pendulum squat &lt;b&gt;/);assert.doesNotMatch(h,/Pendulum squat <b>/);assert.match(h,/In place of Hack squat/);assert.match(h,/Back to Hack squat/);
+ assert.equal(a.run('outbox().length'),0);
+ a.el('w_squat_0').value='200';a.el('r_squat_0').value='8';a.run("logSet('squat',0)");
+ assert.equal(a.run('outbox()[0].body.log.swaps.squat.name'),'Pendulum squat <b>');
+ a.el('swapName').value='Other';a.run("swapExercise('squat');undoSwap('squat')");assert.equal(a.run('blocksOf(S)[0].name'),'Pendulum squat <b>');
+ a.el('w_squat_1').value='200';a.el('r_squat_1').value='8';a.el('w_press_0').value='300';a.el('r_press_0').value='10';a.el('w_press_1').value='300';a.el('r_press_1').value='10';
+ a.run("logSet('squat',1);logSet('press',0);logSet('press',1);finish(true)");
+ const names=a.run('JSON.stringify(exerciseHistory().map(g=>g.name))');assert.deepEqual(JSON.parse(names),['Leg press','Pendulum squat <b>']);
+ const b=app(Object.fromEntries(a.data));b.run(`ALLSESS=${JSON.stringify([two,{...two,id:'test-b'}])};S=ALLSESS[1];ensureSession();startWorkout()`);
+ assert.equal(b.run('blocksOf(S)[0].name'),'Hack squat');assert.equal(b.run("blocksOf(ALLSESS[0])[0].name"),'Pendulum squat <b>');
+});
+test('an exercise and extra sets can be added mid-workout, count toward finishing, sync, and can be removed before logging',async()=>{
+ const a=app();setup(a);a.run("ADJ={kind:'add'};render()");a.el('addName').value='Hip adduction machine';a.el('addSets').value='3';a.run('addExercise()');
+ const id=a.run('blocksOf(S)[1].id');assert.match(id,/^add-/);assert.equal(a.run('S.blocks.length'),1);assert.equal(a.run('blocksOf(S).length'),2);assert.equal(a.run('blocksOf(S)[1].sets'),3);
+ assert.match(a.el('app').innerHTML,/Hip adduction machine/);assert.match(a.el('app').innerHTML,/Remove this exercise/);
+ a.run(`removeAdded(${JSON.stringify(id)})`);assert.equal(a.run('blocksOf(S).length'),1);assert.equal(a.run('log[S.id].added'),undefined);
+ a.el('addName').value='Hip adduction machine';a.el('addSets').value='1';a.run('addExercise()');const id2=a.run('blocksOf(S)[1].id');
+ a.run("addSet('squat')");assert.equal(a.run('blocksOf(S)[0].sets'),3);assert.equal(a.run('S.blocks[0].sets'),2);
+ a.run("removeSet('squat')");assert.equal(a.run('blocksOf(S)[0].sets'),2);a.run("removeSet('squat')");assert.equal(a.run('blocksOf(S)[0].sets'),2);
+ a.run("addSet('squat')");
+ for(const i of [0,1,2]){a.el('w_squat_'+i).value='100';a.el('r_squat_'+i).value='8';a.run(`logSet('squat',${i})`)}
+ a.run("removeSet('squat')");assert.equal(a.run('blocksOf(S)[0].sets'),3);
+ await a.run('finish()');assert.equal(a.run('log[S.id].completed'),false);assert.match(a.el('finishConfirm').innerHTML,/1 sets remaining/);
+ a.el('w_'+id2+'_0').value='90';a.el('r_'+id2+'_0').value='12';a.run(`logSet(${JSON.stringify(id2)},0)`);a.run(`removeAdded(${JSON.stringify(id2)})`);assert.equal(a.run('blocksOf(S).length'),2);
+ await a.run('finish()');assert.equal(a.run('log[S.id].completed'),true);
+ assert.equal(a.run('sessionStats(log[S.id]).vol'),3*800+90*12);
+ const body=a.run("JSON.stringify(outbox().find(e=>e.id==='s:test-a').body.log)");const L=JSON.parse(body);assert.equal(L.added[0].name,'Hip adduction machine');assert.equal(L.extraSets.squat,1);
+ const b=app(Object.fromEntries(a.data));b.run(`ALLSESS=${JSON.stringify([workout])};S=ALLSESS[0];render()`);assert.ok(b.run("exerciseHistory().some(g=>g.name==='Hip adduction machine')"));
+});
+test('leaving a workout clears swaps and additions made before any set was logged',()=>{
+ const a=app();a.run(`ALLSESS=${JSON.stringify([workout,{...workout,id:'test-b'}])};S=ALLSESS[0];ensureSession();chooseSession('test-b')`);
+ a.el('swapName').value='Smith squat';a.run("swapExercise('squat')");a.el('addName').value='Calf press';a.run("addExercise();addSet('squat')");
+ assert.match(a.el('app').innerHTML,/Leave without saving/);a.run('discardWorkout()');
+ assert.equal(a.run("JSON.stringify(Object.keys(log['test-b']).sort())"),JSON.stringify(['blocks','completed','revealed']));assert.equal(a.run("Object.keys(log['test-b'].blocks).join()"),'squat');
+ assert.equal(a.run("blocksOf(ALLSESS[1])[0].name"),'Hack squat');
+});
