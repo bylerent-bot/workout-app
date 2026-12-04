@@ -8,7 +8,7 @@ function app(seed={},fetcher=async()=>({ok:true,status:200,json:async()=>({})}))
  const elements=new Map();
  const timers=[];
  const el=id=>{if(!elements.has(id))elements.set(id,{id,value:'',innerHTML:'',textContent:'',style:{},classList:{add(){},remove(){}},focus(){}});return elements.get(id)};
- const ctx=vm.createContext({console,Date,Math,Map,Set,URL,Promise,JSON,Number,String,Object,Array,parseInt,parseFloat,Blob,
+ const ctx=vm.createContext({AbortController,console,Date,Math,Map,Set,URL,Promise,JSON,Number,String,Object,Array,parseInt,parseFloat,Blob,
   localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)},
   document:{getElementById:el,addEventListener(){},body:{dataset:{},classList:{add(){},remove(){}}}},
   location:{hash:'',pathname:'/',hostname:'localhost'},history:{replaceState(){}},navigator:{onLine:true},window:{scrollTo(){}},
@@ -281,10 +281,38 @@ test('a failed send is retried on a timer with no further taps, then stops once 
 test('a refused sync key keeps the sets queued and tapping the status line says why',async()=>{
  const a=app({synccfg:'https://example.invalid|test'},async()=>({ok:false,status:401}));queued(a);
  await a.run('retrySync()');assert.equal(a.run('outbox().length'),1);assert.equal(a.run("j('outbox_dead',[]).length"),0);
- assert.match(a.el('toast').textContent,/did not accept this phone/);a.run("view='workout';render()");assert.match(a.el('app').innerHTML,/<button id="saveState"[^>]*onclick="retrySync\(\)"/);
+ assert.match(a.el('toast').textContent,/sync key was not accepted/);a.run("view='workout';render()");assert.match(a.el('app').innerHTML,/<button id="saveState"[^>]*onclick="retrySync\(\)"/);
 });
 test('startup sends queued sets before the plan has loaded',async()=>{
  const order=[];const a=app({synccfg:'https://example.invalid|test',me:{pid:'patrick',admin:true}},async(url,o)=>{order.push((o?.method||'GET')+' '+String(url).replace('https://example.invalid',''));return{ok:true,status:200,json:async()=>({})}});
  queued(a);await a.run('flushOutbox()');order.length=0;a.run("log[S.id].blocks.squat.sets[1]={w:'100',r:'8',done:true};autoSync()");
  const p=a.run('init()');assert.equal(order[0],'POST /log');await p;
+});
+
+const two=a=>a.run("sv('outbox',[{id:'a',body:{n:1},v:1,route:'/log'},{id:'b',body:{n:2},v:2,route:'/log'}])");
+const tick=()=>new Promise(r=>setImmediate(r));
+test('a pass that is taken over stops: its late failure sends nothing more and no older copy lands last',async()=>{
+ const posts=[],pend=[];const a=app({synccfg:'https://example.invalid|test'},(u,o)=>{const n=JSON.parse(o.body).n;posts.push(n);return new Promise((res,rej)=>{pend.push({res,rej,n});o.signal?.addEventListener('abort',()=>rej(new Error('aborted')))})});
+ two(a);a.run('flushOutbox()');assert.deepEqual(posts,[1]);
+ a.run("sv('outbox',[{id:'a',body:{n:1},v:1,route:'/log'},{id:'b',body:{n:3},v:3,route:'/log'}]);flushingAt=Date.now()-60000");
+ const p=a.run('flushOutbox()');await tick();assert.deepEqual(posts,[1,1]);
+ pend[1].res({ok:true,status:200});await tick();pend[2].res({ok:true,status:200});await p;await tick();
+ assert.deepEqual(posts,[1,1,3]);assert.equal(a.run('outbox().length'),0);
+});
+test('tapping the status line never posts over a live send, and an answer to a superseded pass still counts',async()=>{
+ const posts=[],pend=[];const a=app({synccfg:'https://example.invalid|test'},(u,o)=>{posts.push(JSON.parse(o.body).n);return new Promise(res=>pend.push(res))});
+ two(a);const p=a.run('flushOutbox()');await a.run('retrySync()');assert.deepEqual(posts,[1]);assert.match(a.el('toast').textContent,/Already sending/);
+ pend[0]({ok:true,status:200});await tick();pend[1]({ok:true,status:200});await p;assert.deepEqual(posts,[1,2]);assert.equal(a.run('outbox().length'),0);
+});
+test('the 20 second timer aborts a hung send and leaves the entry queued for the retry timer',async()=>{
+ const a=app({synccfg:'https://example.invalid|test'},(u,o)=>new Promise((res,rej)=>o.signal.addEventListener('abort',()=>rej(new Error('aborted')))));
+ a.run("sv('outbox',[{id:'a',body:{n:1},v:1,route:'/log'}])");const p=a.run('flushOutbox()');
+ const t=a.timers.find(t=>t.ms===20000&&!t.cleared);assert.ok(t);t.fn();await p;
+ assert.equal(a.run('outbox().length'),1);assert.equal(a.run('lastSyncErr'),'network');assert.equal(a.run('flushingAt'),0);assert.ok(a.timers.some(t=>t.ms===5000&&!t.cleared));
+});
+test('a server refusal is not reported as synced, and a finished workout can still be retried by tapping',async()=>{
+ const a=app({synccfg:'https://example.invalid|test'},async()=>({ok:false,status:413}));queued(a);
+ await a.run('retrySync()');assert.equal(a.run("j('outbox_dead',[]).length"),1);assert.match(a.el('toast').textContent,/refused/);
+ await a.run('retrySync()');assert.match(a.el('toast').textContent,/refused this workout/);
+ a.run("log[S.id].completed=true;view='workout';render()");assert.match(a.el('app').innerHTML,/<button id="saveState"[^>]*onclick="retrySync\(\)"/);
 });

@@ -493,11 +493,11 @@ function markSynced(mark){ // flip the local record's QUEUED tag only after the 
 // A send that never settles (iOS suspending the app mid-request) must not block every later
 // attempt, so the lock is a start time that expires, each request has a timeout, and anything
 // still queued after a pass is retried on a timer instead of waiting for the next tap.
-let flushingAt=0,flushRun=0,retryT=null,retryN=0,lastSyncErr='';
+let flushingAt=0,flushRun=0,flushAC=null,retryT=null,retryN=0,lastSyncErr='',parkedN=0;
 const SEND_TIMEOUT=20000,LOCK_EXPIRES=45000,RETRY_STEPS=[5000,15000,60000,300000];
 function sendWithTimeout(url,opts){
   if(typeof AbortController==='undefined')return fetch(url,opts);
-  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),SEND_TIMEOUT);
+  const ac=flushAC=new AbortController(),t=setTimeout(()=>ac.abort(),SEND_TIMEOUT);
   return fetch(url,{...opts,signal:ac.signal}).finally(()=>clearTimeout(t));
 }
 function scheduleRetry(){
@@ -506,28 +506,36 @@ function scheduleRetry(){
   retryT=setTimeout(()=>{retryT=null;flushOutbox()},RETRY_STEPS[Math.min(retryN++,RETRY_STEPS.length-1)]);
 }
 async function retrySync(){
-  if(!cfg()||!outbox().length)return;
-  retryN=0;flushingAt=0;toastMsg('Trying to sync…');await flushOutbox();
-  if(!outbox().length)toastMsg('Synced.');
-  else toastMsg(lastSyncErr==='401'?'The server did not accept this phone’s sync key. Your sets are still saved here.':lastSyncErr==='server'?'The server had a problem. Your sets are still saved here and will retry.':'No answer from the server. Your sets are still saved here and will retry.');
+  if(!cfg()){toastMsg('Sync is not set up on this phone. Your sets are saved here.',1);return}
+  if(!outbox().length){toastMsg(S&&!log[S.id]?.synced&&j('outbox_dead',[]).some(e=>e.body?.sessionId===S.id)?'The server refused this workout. It is still saved on this phone.':'Nothing is waiting to sync.',1);return}
+  // never post over a live send: the same entry would go twice, or an older copy could land last
+  if(flushingAt&&Date.now()-flushingAt<LOCK_EXPIRES){toastMsg('Already sending. Your sets are saved here.',1);return}
+  const parked0=parkedN;retryN=0;toastMsg('Trying to sync…',1);await flushOutbox();
+  if(parkedN>parked0)toastMsg('The server refused this entry. Your sets are still saved on this phone.',1);
+  else if(!outbox().length)toastMsg('Synced.');
+  else toastMsg(lastSyncErr==='401'?'This phone’s sync key was not accepted. Your sets are saved here.':lastSyncErr==='server'?'Server error. Your sets are saved here and will retry.':'No answer from the server. Your sets are saved here and will retry.',1);
 }
 async function flushOutbox(depth=0){
   if(flushingAt&&Date.now()-flushingAt<LOCK_EXPIRES)return;const c=cfg();if(!c)return;
   const run=++flushRun;flushingAt=Date.now();
+  if(flushAC){const old=flushAC;flushAC=null;old.abort()} // a pass that outlived its lock must not land its request late
   const passStart=Date.now();
   const [endpoint,token]=c;
   try{
     for(const e of outbox()){
+      if(run!==flushRun)return; // superseded: the newer pass owns the queue
+      if(!outbox().some(x=>x.id===e.id&&x.v===e.v))continue; // sent or replaced since this pass read the queue
+      flushingAt=Date.now(); // the lock covers one send, not the whole pass
       try{
         const res=await sendWithTimeout(endpoint+(e.route||'/log'),{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
           body:JSON.stringify(e.body)});
-        if(run!==flushRun)return; // a newer pass took over while this request hung
         if(!res.ok){
+          if(run!==flushRun)return;
           lastSyncErr=res.status===401?'401':res.status>=500?'server':'';
           // 4xx = the server will NEVER take this entry — park it so it can't poison the
           // queue forever. 401 excepted (fresh player tokens can lag ~60s in KV). 5xx retries.
           if(res.status>=400&&res.status<500&&res.status!==401){
-            sv('outbox_dead',[...j('outbox_dead',[]),{...e,status:res.status,diedAt:Date.now()}].slice(-20));
+            parkedN++;sv('outbox_dead',[...j('outbox_dead',[]),{...e,status:res.status,diedAt:Date.now()}].slice(-20));
             sv('outbox',outbox().filter(x=>!(x.id===e.id&&x.v===e.v)));
           }
           continue;
@@ -540,7 +548,8 @@ async function flushOutbox(depth=0){
           log[e.body.sessionId].synced=true;store.save(log);
           updateSaveState();
         }
-      }catch(err){lastSyncErr='network'/* no answer, keep it queued */}
+        if(run!==flushRun)return; // the answer still counted; the newer pass carries on
+      }catch(err){if(run!==flushRun)return;lastSyncErr='network'/* no answer, keep it queued */}
     }
   }finally{if(run===flushRun){flushingAt=0;updateSaveState()}}
   if(run!==flushRun)return;
@@ -657,14 +666,14 @@ function sessionStats(L){
 function renderDone(){
   const L=log[S.id],{vol,dur}=sessionStats(L);
   const count=Object.values(L.blocks).reduce((n,b)=>n+b.sets.filter(st=>st?.done).length,0);
-  $('app').innerHTML=pageHeading('SUMMARY','Workout complete')+`<section class="completion-card"><span class="completion-check">✓</span><h2>${esc(sessionTitle(S))}</h2><div class="completion-stats"><div><strong>${count}</strong><span>sets logged</span></div><div><strong>${dur??'–'}</strong><span>minutes</span></div><div><strong>${Math.round(vol).toLocaleString()}</strong><span>lb total volume</span></div></div><p id="saveState" class="save-state">${syncLabel()}</p></section>${weekCard()}<button class="btn primary" onclick="go('progress')">View progress →</button><button class="btn small" onclick="go('home')">Back to Today</button>${(L.completedAt&&Date.now()-new Date(L.completedAt)<600000)?'<button class="text-button centered" onclick="unfinish()">Reopen workout to make a correction</button>':''}`;
+  $('app').innerHTML=pageHeading('SUMMARY','Workout complete')+`<section class="completion-card"><span class="completion-check">✓</span><h2>${esc(sessionTitle(S))}</h2><div class="completion-stats"><div><strong>${count}</strong><span>sets logged</span></div><div><strong>${dur??'–'}</strong><span>minutes</span></div><div><strong>${Math.round(vol).toLocaleString()}</strong><span>lb total volume</span></div></div><button id="saveState" class="save-state" onclick="retrySync()">${syncLabel()}</button></section>${weekCard()}<button class="btn primary" onclick="go('progress')">View progress →</button><button class="btn small" onclick="go('home')">Back to Today</button>${(L.completedAt&&Date.now()-new Date(L.completedAt)<600000)?'<button class="text-button centered" onclick="unfinish()">Reopen workout to make a correction</button>':''}`;
 }
 
 async function sync(){
   await queuePost('session',{type:'session-log',sessionId:S.id,definition:S.extra?S:undefined,log:log[S.id]});
 }
 /* ---------- THE GAME — IRON CIRCUIT core (loadout receipt, scoring, rivalry, trophies) ---------- */
-function toastMsg(t){const el=$('toast');el.textContent=t;el.classList.remove('on');void el.offsetWidth;el.classList.add('on')}
+function toastMsg(t,long){const el=$('toast');el.textContent=t;el.classList.remove('on','long');void el.offsetWidth;el.classList.add('on');if(long)el.classList.add('long')}
 // LOADOUT RECEIPT — volume restamped as real-world objects (design-pack OBJECT_SYSTEM.md).
 // Reference weights are round game values, not claims about specific models.
 const OBJECTS=[
@@ -1634,7 +1643,7 @@ function undoSkip(id){log[S.id].blocks[id].skipped=false;autoSync();render()}
 function validWeight(v){if(v.trim()==='')return true;const n=Number(v);if(!Number.isFinite(n)||n<0){toastMsg('Enter a valid weight, or leave it blank for bodyweight.');return false}return true}
 function syncLabel(){
   if(!cfg())return 'Saved on this device';
-  if(S&&outbox().some(e=>e.body?.sessionId===S.id))return navigator.onLine===false?'Saved here · waiting for connection':'Saved here · sync pending';
+  if(outbox().length)return navigator.onLine===false?'Saved here · waiting for connection':'Saved here · sync pending';
   if(S&&j('outbox_dead',[]).some(e=>e.body?.sessionId===S.id)&&!log[S.id]?.synced)return 'Saved here · sync needs attention';
   return S&&log[S.id]?.synced?'Synced':'Saved on this device';
 }
