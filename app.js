@@ -107,8 +107,9 @@ async function mergeServerAdhoc(){
 }
 
 let loadFailed=false, awaitingCoach=false;
+let initDay=null; // local day of the last full load
 async function init(){
-  loadFailed=false;
+  loadFailed=false;initDay=today();
   await refreshMe();
   let sess=null;
   const c=cfg();
@@ -283,7 +284,7 @@ function render(){
     h+=`<div class="exercise-tools"><label>Rest <select aria-label="Rest time" onchange="setRest('${b.id}',this.value)">${[...new Set([0,30,60,90,120,150,180,240,300,restFor(b)])].sort((a,b)=>a-b).map(n=>`<option value="${n}" ${restFor(b)===n?'selected':''}>${n===0?'Off':n<60?n+'s':(n/60)+' min'}</option>`).join('')}</select></label><button class="text-button" onclick="skipBlock('${b.id}')">Skip exercise</button></div>
       <details class="exercise-extra"><summary>Form video & coaching</summary>${S.formCue?`<p class="muted">${esc(S.formCue)}</p>`:''}<button class="btn small" onclick="film('${b.id}')">${bl.uploading?'Uploading…':bl.uploads?.length?'Add another clip':'Add a form video or photo'}</button><input type="file" id="f_${b.id}" accept="video/*,image/*" hidden onchange="gotClip('${b.id}',this)">${bl.uploads?.length?'<p class="good">Uploaded. Feedback appears in More → Form review.</p>':''}${bl.uploadError?'<p class="warn">Upload failed. Your clip has not been saved.</p>':''}</details></section>`;
   }
-  h+=`<section class="session-wrap"><h2>Finish workout</h2><p class="muted">You can add an effort rating, energy rating or note before finishing.</p><div class="rating-grid"><label>Effort<select aria-label="Session effort" onchange="pick('rpe',Number(this.value)||null)"><option value="">Optional</option>${Array.from({length:10},(_,i)=>`<option value="${i+1}" ${L.rpe===i+1?'selected':''}>${i+1} / 10${i===9?' · Maximum':''}</option>`).join('')}</select></label><label>Energy<select aria-label="Session energy" onchange="pick('feel',Number(this.value)||null)"><option value="">Optional</option>${Array.from({length:10},(_,i)=>`<option value="${i+1}" ${L.feel===i+1?'selected':''}>${i+1} / 10</option>`).join('')}</select></label></div><label class="field-label" for="notes">Workout note</label><textarea id="notes" placeholder="Anything to remember next time?" oninput="saveNotes(this.value)">${esc(L.notes||'')}</textarea><button class="btn primary" onclick="finish()">Finish workout <span>✓</span></button><div id="finishConfirm" aria-live="polite"></div><p class="autosave-note">Logged sets and notes save automatically on this device.</p></section>`;
+  h+=`<section class="session-wrap"><h2>Finish workout</h2><p class="muted">You can add an effort rating, energy rating or note before finishing.</p><div class="rating-grid"><label>Effort<select aria-label="Session effort" onchange="pick('rpe',Number(this.value)||null)"><option value="">Optional</option>${Array.from({length:10},(_,i)=>`<option value="${i+1}" ${L.rpe===i+1?'selected':''}>${i+1} / 10${i===9?' · Maximum':''}</option>`).join('')}</select></label><label>Energy<select aria-label="Session energy" onchange="pick('feel',Number(this.value)||null)"><option value="">Optional</option>${Array.from({length:10},(_,i)=>`<option value="${i+1}" ${L.feel===i+1?'selected':''}>${i+1} / 10</option>`).join('')}</select></label></div><label class="field-label" for="notes">Workout note</label><textarea id="notes" placeholder="Anything to remember next time?" oninput="saveNotes(this.value)">${esc(L.notes||'')}</textarea><button class="btn primary" onclick="finish()">Finish workout <span>✓</span></button><div id="finishConfirm" aria-live="polite"></div>${hasLoggedWork(L)?'':`<button class="btn small" onclick="discardWorkout()">Leave without saving</button>`}<p class="autosave-note">Logged sets and notes save automatically on this device.</p></section>`;
   $('app').innerHTML=h;
 }
 
@@ -515,8 +516,7 @@ addEventListener('online',flushOutbox);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){
   flushOutbox();
   // iOS keeps a suspended PWA alive across midnight — resumed on a NEW local day, re-pick
-  const o=j('offer',null);
-  if(o&&o.d!==today())init();
+  if(initDay&&initDay!==today())init();
   // iOS also freezes the feedback polls on background — restart any with work still queued
   // (suggest picks that landed while suspended were otherwise never fetched; 8/8 bit Patrick)
   if(j('suggestq',[]).length)pollSuggest();
@@ -539,8 +539,9 @@ function skipBlock(bid){
   autoSync(); // skips matter to programming — get them on the wire like any set
   render();
 }
+let tFin=null; // pending 'time is up' cleanup, cancelled when a new rest starts
 let tEnd=0; // wall-clock deadline — survives iOS suspending the PWA mid-rest
-function startTimer(n){if(!n){stopTimer();return}tTotal=n;tEnd=Date.now()+n*1000;const T=$('timer');T.classList.add('on');T.classList.remove('fin');document.body.classList.add('resting');tick();clearInterval(tint);tint=setInterval(tick,1000)}
+function startTimer(n){n=Number(n);if(!n||n<0){stopTimer();return}clearTimeout(tFin);tTotal=n;tEnd=Date.now()+n*1000;const T=$('timer');T.classList.add('on');T.classList.remove('fin');document.body.classList.add('resting');tick();clearInterval(tint);tint=setInterval(tick,1000)}
 function bump30(){tEnd+=30000;tTotal+=30;$('timer').classList.remove('fin');tick()}
 function tick(){
   const sec=Math.round((tEnd-Date.now())/1000);
@@ -548,13 +549,13 @@ function tick(){
     clearInterval(tint);
     $('tval').textContent='0:00';$('timer').classList.add('fin');
     if(navigator.vibrate)navigator.vibrate([180,80,180]);
-    setTimeout(()=>{$('timer').classList.remove('fin');stopTimer()},1800);
+    clearTimeout(tFin);tFin=setTimeout(()=>{$('timer').classList.remove('fin');stopTimer()},1800);
     return;
   }
   $('tval').textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
   $('tdrain').style.width=(100*(1-sec/tTotal))+'%';
 }
-function stopTimer(){clearInterval(tint);$('timer').classList.remove('on');document.body.classList.remove('resting')}
+function stopTimer(){clearInterval(tint);clearTimeout(tFin);$('timer').classList.remove('on');document.body.classList.remove('resting')}
 function film(bid){$(`f_${bid}`).click()}
 function fileExt(f,fallback){
   const byType={'image/jpeg':'jpg','image/png':'png','image/heic':'heic','image/heif':'heif','image/webp':'webp','video/quicktime':'mov','video/mp4':'mp4'}[f.type];
@@ -714,6 +715,7 @@ function dayHistory(beforeDate){
   return hist;
 }
 function localDate(iso){if(/^\d{4}-\d{2}-\d{2}$/.test(iso))return iso;const d=new Date(iso);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function sessionsForDay(d){return ALLSESS.map(s=>({s,L:log[s.id]})).filter(x=>x.L&&x.L.completed&&x.L.completedAt&&localDate(x.L.completedAt)===d)}
 function sessionForDay(d){ // the completed session filed under LOCAL date d, if any
   for(const s of ALLSESS){
     const L=log[s.id];
@@ -726,13 +728,13 @@ function sessionForDay(d){ // the completed session filed under LOCAL date d, if
 function computeDayScore(){
   if(!window.SCORING)return null;
   const d=today(); // LOCAL date — completedAt is UTC and files evening sessions under tomorrow
-  const done=sessionForDay(d);
+  const all=sessionsForDay(d),done=all[0]||null; // two workouts in one day both count
   const ad=j('adhoc:'+d,[]);
   const f=j('fuel:'+d,{g:0,items:[]});
   if(!done&&!ad.length&&!f.g)return null; // nothing happened yet — nothing to post
   const adMin=ad.reduce((s,a)=>s+(a.min||0),0);
-  const vol=(done?sessionStats(done.L).vol:0)+ad.reduce((s,a)=>s+(a.vol||0),0);
-  const hard=(done?hardMinutesOf(done.L,done.s):0)+adMin;
+  const vol=all.reduce((n,x)=>n+sessionStats(x.L).vol,0)+ad.reduce((s,a)=>s+(a.vol||0),0);
+  const hard=all.reduce((n,x)=>n+hardMinutesOf(x.L,x.s),0)+adMin;
   const weights=j('weights',[]);
   const bw=weights.length?weights[weights.length-1].w:null;
   const P=prof();
@@ -928,7 +930,21 @@ function applyReportedCompletions(){
   }
   store.save(log);sv('completionReports:'+me().pid,seen);
 }
-function startWorkout(){if(!S)return;const L=ensureSession();L.revealed=true;L.revealedAt||=new Date().toISOString();sv('offer',{d:today(),sid:S.id});store.save(log);go('today')}
+function hasLoggedWork(L){return Object.values(L?.blocks||{}).some(bl=>bl.skipped||(bl.sets||[]).some(st=>st&&st.done))}
+// Back out of a workout opened by mistake. Only offered before any set is logged, so it can never drop work.
+function discardWorkout(){
+  if(!S)return;const L=log[S.id];if(L&&(L.completed||hasLoggedWork(L)))return;
+  const id=S.id;stopTimer();clearTimeout(autoT);
+  sv('outbox',outbox().filter(e=>e.id!=='s:'+id));
+  if(S.extra){
+    delete log[id];sv('extraSessions:'+me().pid,extraSessions().filter(x=>x.id!==id));
+    const archive=j('sessionArchive',{});delete archive[id];sv('sessionArchive',archive);
+    ALLSESS=ALLSESS.filter(x=>x.id!==id);
+  }else if(L){L.revealed=false;delete L.revealedAt;delete L.notes;delete L.rpe;delete L.feel}
+  store.save(log);localStorage.removeItem('offer');EXP=null;S=pickDailySession();go('home');toastMsg('Workout left. Nothing was saved.');
+}
+// The clock starts when training starts: a workout opened earlier with nothing logged gets a fresh start time.
+function startWorkout(){if(!S)return;const L=ensureSession();L.revealed=true;if(!L.revealedAt||(!hasLoggedWork(L)&&localDate(L.revealedAt)!==today()))L.revealedAt=new Date().toISOString();sv('offer',{d:today(),sid:S.id});store.save(log);go('today')}
 
 let homeRefreshing=false;
 async function refreshHomeBoard(){ // background scoreboard refresh; cached copy renders instantly
@@ -1138,8 +1154,11 @@ function renderTrophy(){
     <div class="label" style="margin-top:6px">Season trophies and boss hardware land with the first full season.</div>`;
 }
 function exportLog(){
-  const payload=JSON.stringify({sessionId:S.id,session:S.phase,log:log[S.id]},null,2);
-  if(navigator.share){navigator.share({title:'Workout log '+S.id,text:payload})}
+  const lib=new Map(sessionLibrary().map(x=>[x.id,x]));
+  const sessions=Object.keys(log).map(id=>({sessionId:id,title:lib.get(id)?sessionTitle(lib.get(id)):id,log:log[id]})).sort((a,b)=>String(a.log?.completedAt||a.log?.revealedAt||'').localeCompare(String(b.log?.completedAt||b.log?.revealedAt||'')));
+  if(!sessions.length){toastMsg('No workouts logged yet.');return}
+  const payload=JSON.stringify({exported:new Date().toISOString(),sessions},null,2);
+  if(navigator.share){navigator.share({title:'Workout log',text:payload})}
   else{navigator.clipboard.writeText(payload);alert('Copied — paste it to Claude.')}
 }
 
@@ -1512,7 +1531,7 @@ function formatSets(sets){return sets.map(st=>`${st.w!==''&&st.w!=null?weightIn(
 function draftValue(id,fallback){return DRAFTS[`${S.id}:${unit()}:${id}`]??fallback}
 function clearBlockDrafts(bid,i){for(const u of ['lb','kg'])for(const kind of ['w','r'])delete DRAFTS[`${S.id}:${u}:${kind}_${bid}_${i}`];sv('setdrafts',DRAFTS)}
 function saveNotes(value){if(!S)return;log[S.id].notes=value;autoSync()}
-function restFor(b){return Number(j('restTimes',{})[exerciseKey(b)]??b.rest??90)}
+function restFor(b){const n=parseFloat(j('restTimes',{})[exerciseKey(b)]??b.rest??90);return Number.isFinite(n)&&n>=0?n:90}
 function setRest(bid,n){const b=S.blocks.find(x=>x.id===bid);if(!b)return;const prefs=j('restTimes',{});prefs[exerciseKey(b)]=Number(n);sv('restTimes',prefs)}
 function undoSkip(id){log[S.id].blocks[id].skipped=false;autoSync();render()}
 function validWeight(v){if(v.trim()==='')return true;const n=Number(v);if(!Number.isFinite(n)||n<0){toastMsg('Enter a valid weight, or leave it blank for bodyweight.');return false}return true}

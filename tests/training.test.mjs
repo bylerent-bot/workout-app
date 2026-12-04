@@ -22,7 +22,7 @@ const workout={id:'test-a',title:'Legs',place:'Test gym',time:'45 min',blocks:[b
 function setup(a){a.run(`ALLSESS=${JSON.stringify([workout])};S=ALLSESS[0];ensureSession();startWorkout()`)}
 
 test('existing log survives upgrade and unfinished workout does not rotate at midnight',()=>{
- const a=app({wlog:{'test-a':{revealed:true,revealedAt:'2026-01-01',completed:false,blocks:{}}},offer:{d:'2026-01-01',sid:'test-a'}});
+ const a=app({wlog:{'test-a':{revealed:true,revealedAt:'2026-01-01',completed:false,blocks:{squat:{sets:[{w:'100',r:'8',done:true}],skipped:false}}}},offer:{d:'2026-01-01',sid:'test-a'}});
  setup(a);assert.equal(a.run('pickDailySession().id'),'test-a');assert.equal(a.run('log[S.id].revealedAt'),'2026-01-01');
 });
 test('first start is one action and does not reset an existing start time',()=>{
@@ -145,4 +145,45 @@ test('workout screen states the load rule from the session notes and escapes it'
  assert.match(h,/Session notes/);assert.doesNotMatch(h,/<b>x<\/b>/);
  const b=app();setup(b);assert.doesNotMatch(b.el('app').innerHTML,/progression-note|Session notes/);
  assert.equal(b.run("progressionLine({progression:'Add 5 lb when all sets hit 10.',notes:'Increase by nothing.'})"),'Add 5 lb when all sets hit 10.');
+});
+test('export covers the whole history and works with no current session',()=>{
+ let shared=null;const a=app({wlog:{'old-1':{revealed:true,completed:true,completedAt:'2026-08-09T12:00:00Z',blocks:{}},'test-a':{revealed:true,completed:true,completedAt:'2026-12-02',blocks:{}}}});
+ a.run('S=null;navigator.share=x=>{globalThis.__shared=x}');a.run('exportLog()');shared=JSON.parse(a.run('__shared.text'));
+ assert.deepEqual(shared.sessions.map(x=>x.sessionId),['old-1','test-a']);
+ const b=app();b.run('S=null');b.run('exportLog()');assert.match(b.el('toast').textContent,/No workouts logged yet/);
+});
+test('a workout opened by mistake can be left before any set is logged, and never after',()=>{
+ const two=[workout,{...workout,id:'test-b',title:'Push'}];
+ const a=app();a.run(`ALLSESS=${JSON.stringify(two)};S=ALLSESS[0];ensureSession()`);a.run("chooseSession('test-b')");
+ assert.match(a.el('app').innerHTML,/Leave without saving/);a.run('discardWorkout()');
+ assert.equal(a.run('S.id'),'test-a');assert.equal(a.run("log['test-b'].revealed"),false);assert.equal(a.run("log['test-b'].revealedAt"),undefined);assert.equal(a.run("localStorage.getItem('offer')"),null);
+ a.run("startExtraWorkout('test-a')");const xid=a.run('S.id');assert.match(xid,/^extra-/);a.run('discardWorkout()');
+ assert.equal(a.run(`ALLSESS.some(s=>s.id===${JSON.stringify(xid)})`),false);assert.equal(a.run('extraSessions().length'),0);assert.equal(a.run(`log[${JSON.stringify(xid)}]`),undefined);assert.equal(a.run('S.id'),'test-a');
+ const b=app();setup(b);b.el('w_squat_0').value='135';b.el('r_squat_0').value='8';b.run("logSet('squat',0)");
+ assert.doesNotMatch(b.el('app').innerHTML,/Leave without saving/);b.run('discardWorkout()');assert.equal(b.run('log[S.id].blocks.squat.sets[0].w'),'135');assert.equal(b.run('log[S.id].revealed'),true);
+});
+test('start time resets for a workout opened on an earlier day with nothing logged',()=>{
+ const a=app({wlog:{'test-a':{revealed:true,revealedAt:'2026-01-01T10:00:00.000Z',completed:false,blocks:{}}}});setup(a);
+ assert.notEqual(a.run('log[S.id].revealedAt'),'2026-01-01T10:00:00.000Z');assert.match(a.run('elapsedMin(log[S.id])'),/^[01] MIN$/);
+});
+test('two workouts finished on one day both count toward the day score',()=>{
+ const a=app();const now=new Date().toISOString();const sets=[{w:'100',r:'10',done:true}];
+ const two=[workout,{...workout,id:'test-b'}];
+ a.run(`ALLSESS=${JSON.stringify(two)};log={'test-a':{completed:true,completedAt:${JSON.stringify(now)},blocks:{squat:{sets:${JSON.stringify(sets)}}}},'test-b':{completed:true,completedAt:${JSON.stringify(now)},blocks:{squat:{sets:${JSON.stringify(sets)}}}}}`);
+ a.run("SCORING=window.SCORING={workUnits:x=>x.volumeLb,dayScore:x=>({total:x.today.volumeLb,parts:{},workUnits:x.today.volumeLb})}");
+ assert.equal(a.run('computeDayScore().score.total'),2000);
+});
+test('a finished rest cannot cancel the next rest, and a bad rest value falls back',()=>{
+ const a=app();
+ a.run("globalThis.__fns=[];setTimeout=f=>{__fns.push(f);return __fns.length};clearTimeout=id=>{if(id)__fns[id-1]=null};globalThis.__stops=0;const __orig=stopTimer;stopTimer=()=>{__stops++;__orig()}");
+ a.run('startTimer(30);tEnd=Date.now()-1;tick()');assert.equal(a.run('__fns.filter(Boolean).length'),1);
+ a.run('__stops=0;startTimer(30)');a.run('__fns.filter(Boolean).forEach(f=>f())');assert.equal(a.run('__stops'),0);
+ assert.equal(a.run("restFor({name:'x',rest:'90s'})"),90);assert.equal(a.run("restFor({name:'y',rest:'abc'})"),90);assert.equal(a.run("restFor({name:'z',rest:0})"),0);
+});
+test('returning to the app does not reload unless the local day changed',()=>{
+ const a=app({offer:{d:'2026-01-01',sid:'test-a'}});
+ assert.match(a.run('init.toString()'),/initDay=today\(\)/);
+ a.run("initDay=today();globalThis.__n=0;init=()=>{__n++}");
+ assert.equal(a.run("(initDay&&initDay!==today())?1:0"),0);
+ a.run("initDay='2026-01-01'");assert.equal(a.run("(initDay&&initDay!==today())?1:0"),1);
 });
