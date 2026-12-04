@@ -107,7 +107,15 @@ async function mergeServerAdhoc(){
 }
 
 let loadFailed=false, awaitingCoach=false;
-let initDay=null; // local day of the last full load
+let initDay=null, lastLoadAt=0; // local day of the last full load; time of the last successful plan fetch
+// On return to the app: always reload on a new local day. On the same day, refresh the plan at most every five
+// minutes, and never while a workout is open or a field has focus (a reload re-renders the screen).
+function shouldReload(){
+  if(!initDay)return false;if(initDay!==today())return true;
+  const L=S&&log[S.id],mid=!!(L&&L.revealed&&!L.completed);
+  const typing=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
+  return !mid&&!typing&&Date.now()-lastLoadAt>5*60*1000;
+}
 async function init(){
   loadFailed=false;initDay=today();
   await refreshMe();
@@ -116,7 +124,7 @@ async function init(){
   if(c){ // per-player queue from the worker wins when the coach has published one
     try{
       const r=await fetch(c[0]+'/sessions',{headers:{'Authorization':'Bearer '+c[1]}});
-      if(r.ok){const b=await r.json();if(b&&Array.isArray(b.sessions)){sess=b.sessions;sv('sesscache',b.sessions)}}
+      if(r.ok){const b=await r.json();if(b&&Array.isArray(b.sessions)){sess=b.sessions;sv('sesscache',b.sessions);lastLoadAt=Date.now()}}
     }catch(e){}
   }
   // the static queue is PATRICK'S program (his loads, his pec gate) — never hand it to
@@ -405,7 +413,7 @@ async function sendReq(){
   await queuePost('movereq',{sessionId:'movement-request',log:{type:'movement-request',date:today(),request:t}},{store:'movereqs',t});
 }
 function scale(k,sel){let s='';for(let i=1;i<=10;i++)s+=`<button class="${sel===i?'sel':''}" onclick="pick('${k}',${i})">${i}</button>`;return s}
-function pick(k,v){log[S.id][k]=v;store.save(log);autoSync();render()}
+function pick(k,v){log[S.id][k]=v;store.save(log);if(hasLoggedWork(log[S.id]))autoSync();render()}
 function reveal(){log[S.id].revealed=true;log[S.id].revealedAt=new Date().toISOString();store.save(log);render()}
 const DRAFTS=j('setdrafts',{}); // typed-but-not-logged values survive rerenders (film uploads, unit toggles)
 function draft(el){DRAFTS[`${S.id}:${unit()}:${el.id}`]=el.value;sv('setdrafts',DRAFTS)}
@@ -516,7 +524,7 @@ addEventListener('online',flushOutbox);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){
   flushOutbox();
   // iOS keeps a suspended PWA alive across midnight — resumed on a NEW local day, re-pick
-  if(initDay&&initDay!==today())init();
+  if(shouldReload())init();
   // iOS also freezes the feedback polls on background — restart any with work still queued
   // (suggest picks that landed while suspended were otherwise never fetched; 8/8 bit Patrick)
   if(j('suggestq',[]).length)pollSuggest();
@@ -896,7 +904,7 @@ function renderHome(){
     const total=S.blocks.reduce((n,b)=>n+blockTotal(b),0);
     const done=Object.values(L?.blocks||{}).reduce((n,b)=>n+b.sets.filter(st=>st?.done).length,0);
     h+=`<section class="session-hero"><div class="section-top"><span class="eyebrow">${completed?'COMPLETED TODAY':L?.revealed?'IN PROGRESS':'UP NEXT'}</span><span class="session-type">${esc(S.place||'Your gym')}</span></div><h2>${esc(sessionTitle(S))}</h2><p class="hero-meta">${esc(S.time||'At your pace')} <span>·</span> ${S.blocks.length} exercises <span>·</span> ${total} sets</p><div class="hero-divider"></div><div class="hero-bottom"><span>${completed?'Workout saved.':L?.revealed?`${done} sets logged.`:'No sets logged yet.'}</span><span class="hero-arrow" aria-hidden="true">↗</span></div><button class="btn primary" onclick="${completed?"go('today')":"startWorkout()"}">${completed?'View workout':L?.revealed?'Resume workout':'Start workout'} <span aria-hidden="true">→</span></button></section>
-      <div class="section-top section-heading"><h2>The workout</h2><button class="text-button" onclick="go('plan')">View plan ↗</button></div><div class="preview-list">${S.blocks.map((b,i)=>`<div class="preview-row"><span class="exercise-number">${String(i+1).padStart(2,'0')}</span><div><strong>${esc(b.name)}</strong><small>${esc(b.type==='sets'&&repRange(b)?repRange(b)+' reps':blockSummary(b))}</small></div><span class="preview-sets">${blockTotal(b)} <small>${blockTotal(b)===1?'set':'sets'}</small></span></div>`).join('')}</div>`;
+      <div class="section-top section-heading"><h2>The workout</h2><button class="text-button" onclick="go('plan')">View plan ↗</button></div><div class="preview-list">${S.blocks.map((b,i)=>`<div class="preview-row"><span class="exercise-number">${String(i+1).padStart(2,'0')}</span><div><strong>${esc(b.name)}</strong><small>${esc(b.type==='sets'&&repRange(b)?repRange(b)+' reps'+(b.targetWeight!=null?' · '+targetIn(b.targetWeight)+' '+unit():''):blockSummary(b))}</small></div><span class="preview-sets">${blockTotal(b)} <small>${blockTotal(b)===1?'set':'sets'}</small></span></div>`).join('')}</div>`;
   }else h+=`<section class="card empty-state"><h2>${loadFailed?'Your plan is unavailable':awaitingCoach?'No training plan yet':'Training block complete'}</h2><p>${loadFailed?'Reconnect and try again. Any saved workouts are still on this device.':awaitingCoach?'Your coach has your setup. Check back for your first training block.':'There are no workouts left in your current block. You can still log another activity below.'}</p><button class="btn small" onclick="init()">Refresh plan</button></section>`;
   h+=`<button class="btn" onclick="go('plan')">Choose another workout</button>`;
   h+=weekCard()+connectBanner()+`<details class="other-activity"><summary>Log a walk, class or other activity <span>+</span></summary>${adhocCard()}</details>`;
@@ -1508,7 +1516,7 @@ function blockTotal(b){return ['timed','check','measure'].includes(b.type)?1:Num
 // Rep range for display: an explicit target wins, otherwise read it from the prescription text ("2 sets × 6–10 reps").
 function repRange(b){if(b.targetReps)return String(b.targetReps);const m=/(?:×|\bx)\s*(\d+(?:\s*[–-]\s*\d+)?)\s*reps?\b/i.exec(b.detail||'');return m?m[1].replace(/\s+/g,''):''}
 // The load rule for the session: an explicit field wins, otherwise the sentences of the session notes that state it.
-function progressionLine(s){if(!s)return'';if(s.progression)return String(s.progression);return String(s.notes||'').split(/\.\s+/).map(x=>x.trim().replace(/\.$/,'')).filter(x=>/working weight|increase by|per hand/i.test(x)).map(x=>x+'.').join(' ')}
+function progressionLine(s){if(!s)return'';if(s.progression)return String(s.progression);return String(s.notes||'').split(/\.\s+(?=[A-Z])/).map(x=>x.trim().replace(/\.$/,'')).filter(x=>/working weight|increase by|per hand/i.test(x)).map(x=>x+'.').join(' ')}
 function blockSummary(b){return b.type==='timed'?b.detail||'Timed effort':b.type==='check'?'Complete at your pace':b.type==='measure'?'Record measurements':`${blockTotal(b)} ${blockTotal(b)===1?'set':'sets'}${repRange(b)?' × '+repRange(b)+' reps':''}${b.targetWeight!=null?' · '+targetIn(b.targetWeight)+' '+unit():''}`}
 function shortDate(at){const d=new Date(/^\d{4}-\d{2}-\d{2}$/.test(at)?at+'T12:00:00':at);return Number.isNaN(d.getTime())?'Date unavailable':d.toLocaleDateString([],{month:'short',day:'numeric'})}
 function sessionLibrary(){const all=new Map(Object.values(j('sessionArchive',{})).map(s=>[s.id,s]));for(const s of ALLSESS)all.set(s.id,s);return [...all.values()]}
@@ -1530,7 +1538,8 @@ function weightIn(st){if(st.w==null||st.w==='')return '';const w=Number(st.w);if
 function formatSets(sets){return sets.map(st=>`${st.w!==''&&st.w!=null?weightIn(st)+' '+unit():'Bodyweight'}${st.r?' × '+st.r:''}`).join(' · ')}
 function draftValue(id,fallback){return DRAFTS[`${S.id}:${unit()}:${id}`]??fallback}
 function clearBlockDrafts(bid,i){for(const u of ['lb','kg'])for(const kind of ['w','r'])delete DRAFTS[`${S.id}:${u}:${kind}_${bid}_${i}`];sv('setdrafts',DRAFTS)}
-function saveNotes(value){if(!S)return;log[S.id].notes=value;autoSync()}
+// A note or rating alone stays on the device until work is logged, so a workout left before any set leaves nothing on the server.
+function saveNotes(value){if(!S)return;log[S.id].notes=value;if(hasLoggedWork(log[S.id]))autoSync();else store.save(log)}
 function restFor(b){const n=parseFloat(j('restTimes',{})[exerciseKey(b)]??b.rest??90);return Number.isFinite(n)&&n>=0?n:90}
 function setRest(bid,n){const b=S.blocks.find(x=>x.id===bid);if(!b)return;const prefs=j('restTimes',{});prefs[exerciseKey(b)]=Number(n);sv('restTimes',prefs)}
 function undoSkip(id){log[S.id].blocks[id].skipped=false;autoSync();render()}

@@ -53,22 +53,22 @@ test('unit conversion changes display without changing stored weight',()=>{
  assert.match(a.el('app').innerHTML,/value="45.36"/);assert.equal(a.run('log[S.id].blocks.squat.sets[0].w'),'100');
 });
 test('queued data is not falsely shown as synced and survives failed network',async()=>{
- const a=app({synccfg:'https://example.invalid|test'},async()=>{throw new Error('offline')});setup(a);a.run("saveNotes('Pending')");assert.match(a.run('syncLabel()'),/sync pending/);
+ const a=app({synccfg:'https://example.invalid|test'},async()=>{throw new Error('offline')});setup(a);a.run("log[S.id].blocks.squat.sets[0]={w:'100',r:'8',done:true};saveNotes('Pending')");assert.match(a.run('syncLabel()'),/sync pending/);
  await a.run('flushOutbox()');assert.equal(a.run('outbox().length'),1);assert.equal(a.run('log[S.id].synced'),false);
 });
 test('successful partial save marks synced only after server acknowledgement',async()=>{
- const a=app({synccfg:'https://example.invalid|test'});setup(a);a.run("saveNotes('Ready')");assert.match(a.run('syncLabel()'),/pending/);
+ const a=app({synccfg:'https://example.invalid|test'});setup(a);a.run("log[S.id].blocks.squat.sets[0]={w:'100',r:'8',done:true};saveNotes('Ready')");assert.match(a.run('syncLabel()'),/pending/);
  await a.run('flushOutbox()');assert.equal(a.run('outbox().length'),0);assert.equal(a.run('syncLabel()'),'Synced');
 });
 test('new snapshot created while request is in flight survives first acknowledgement',async()=>{
  const responses=[];const a=app({synccfg:'https://example.invalid|test'},()=>new Promise(resolve=>responses.push(resolve)));setup(a);
- a.run("saveNotes('First')");const flush=a.run('flushOutbox()');a.run("saveNotes('Second')");responses[0]({ok:true,status:200});
+ a.run("log[S.id].blocks.squat.sets[0]={w:'100',r:'8',done:true};saveNotes('First')");const flush=a.run('flushOutbox()');a.run("saveNotes('Second')");responses[0]({ok:true,status:200});
  for(let n=0;n<8;n++)await Promise.resolve();
  assert.equal(a.run('log[S.id].synced'),false);assert.equal(a.run("outbox()[0].body.log.notes"),'Second');
  if(responses[1])responses[1]({ok:true,status:200});await flush;assert.equal(a.run('syncLabel()'),'Synced');
 });
 test('rejected saves stay visible as needing attention',async()=>{
- const a=app({synccfg:'https://example.invalid|test'},async()=>({ok:false,status:400}));setup(a);a.run("saveNotes('Keep locally')");await a.run('flushOutbox()');
+ const a=app({synccfg:'https://example.invalid|test'},async()=>({ok:false,status:400}));setup(a);a.run("log[S.id].blocks.squat.sets[0]={w:'100',r:'8',done:true};saveNotes('Keep locally')");await a.run('flushOutbox()');
  assert.match(a.run('syncLabel()'),/needs attention/);assert.equal(a.run('log[S.id].notes'),'Keep locally');
 });
 test('history uses archived definitions and keeps reps with weights',()=>{
@@ -111,7 +111,7 @@ test('finishing a partial workout asks inline before changing the log',async()=>
 test('extra workouts keep completed and future logs intact and survive reload',async()=>{
  const a=app();setup(a);a.run("log[S.id].completed=true;log[S.id].completedAt='2026-12-02';log[S.id].notes='Original';store.save(log);startExtraWorkout('test-a')");
  const id=a.run('S.id');assert.match(id,/^extra-/);assert.equal(a.run("log['test-a'].notes"),'Original');assert.equal(a.run("log['test-a'].completed"),true);
- assert.equal(a.run('log[S.id].completed'),false);a.run("saveNotes('Extra session')");
+ assert.equal(a.run('log[S.id].completed'),false);a.run("log[S.id].blocks.squat.sets[0]={w:'100',r:'8',done:true};saveNotes('Extra session')");
  assert.equal(a.run('outbox()[0].body.definition.id'),id);
  const b=app(Object.fromEntries(a.data),async()=>({ok:true,json:async()=>({sessions:[workout]})}));await b.run('init()');
  assert.equal(b.run('S.id'),id);assert.equal(b.run('log[S.id].notes'),'Extra session');
@@ -139,7 +139,7 @@ test('rep range shows beside the set count, read from the prescription when no t
  for(const s of sessions)for(const b of s.blocks)if(b.type==='sets')assert.match(a.run(`repRange(${JSON.stringify(b)})`),/^\d+(–\d+)?$/,`${s.id} ${b.name}`);
 });
 test('workout screen states the load rule from the session notes and escapes it',()=>{
- const a=app();const w={...workout,notes:'Friday template. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range. Dumbbell weights are per hand. <b>x</b>.'};
+ const a=app();const w={...workout,notes:'Friday template. Choose your working weight from warm-up sets. Record actual reps and weight. Increase by the smallest increment once every set reaches the top of its range. Dumbbell weights are per hand. Then <b>x</b>.'};
  a.run(`ALLSESS=${JSON.stringify([w])};S=ALLSESS[0];ensureSession();startWorkout()`);const h=a.el('app').innerHTML;
  assert.match(h,/class="progression-note">Choose your working weight from warm-up sets\. Increase by the smallest increment once every set reaches the top of its range\. Dumbbell weights are per hand\.<\/p>/);
  assert.match(h,/Session notes/);assert.doesNotMatch(h,/<b>x<\/b>/);
@@ -180,10 +180,25 @@ test('a finished rest cannot cancel the next rest, and a bad rest value falls ba
  a.run('__stops=0;startTimer(30)');a.run('__fns.filter(Boolean).forEach(f=>f())');assert.equal(a.run('__stops'),0);
  assert.equal(a.run("restFor({name:'x',rest:'90s'})"),90);assert.equal(a.run("restFor({name:'y',rest:'abc'})"),90);assert.equal(a.run("restFor({name:'z',rest:0})"),0);
 });
-test('returning to the app does not reload unless the local day changed',()=>{
- const a=app({offer:{d:'2026-01-01',sid:'test-a'}});
- assert.match(a.run('init.toString()'),/initDay=today\(\)/);
- a.run("initDay=today();globalThis.__n=0;init=()=>{__n++}");
- assert.equal(a.run("(initDay&&initDay!==today())?1:0"),0);
- a.run("initDay='2026-01-01'");assert.equal(a.run("(initDay&&initDay!==today())?1:0"),1);
+test('returning to the app reloads on a new day, refreshes the plan at most every five minutes, and never mid-workout or mid-typing',()=>{
+ const a=app();a.run(`ALLSESS=${JSON.stringify([workout])};S=ALLSESS[0];ensureSession()`);
+ assert.equal(a.run('shouldReload()'),false);
+ a.run('initDay=today();lastLoadAt=Date.now()');assert.equal(a.run('shouldReload()'),false);
+ a.run('lastLoadAt=Date.now()-6*60*1000');assert.equal(a.run('shouldReload()'),true);
+ a.run("document.activeElement={tagName:'INPUT'}");assert.equal(a.run('shouldReload()'),false);a.run('document.activeElement=null');
+ a.run('startWorkout()');assert.equal(a.run('shouldReload()'),false);
+ a.run("initDay='2026-01-01'");assert.equal(a.run('shouldReload()'),true);
+});
+test('a note or rating alone is kept on the device and not sent until work is logged',()=>{
+ const a=app();setup(a);a.run("saveNotes('warm-up felt stiff');pick('rpe',6)");
+ assert.equal(a.run('outbox().length'),0);
+ const b=app(Object.fromEntries(a.data));setup(b);assert.equal(b.run('log[S.id].notes'),'warm-up felt stiff');assert.equal(b.run('log[S.id].rpe'),6);
+ b.el('w_squat_0').value='135';b.el('r_squat_0').value='8';b.run("logSet('squat',0);saveNotes('better')");
+ assert.equal(b.run('outbox().length'),1);assert.equal(b.run('outbox()[0].body.log.notes'),'better');
+});
+test('overview keeps a prescribed load beside the rep range, and the load rule survives abbreviations',()=>{
+ const a=app();const w={...workout,blocks:[{...block,targetReps:8,targetWeight:221}]};
+ a.run(`ALLSESS=${JSON.stringify([w])};S=ALLSESS[0];ensureSession();view='home';renderHome()`);
+ assert.match(a.el('app').innerHTML,/<small>8 reps · 221 lb<\/small>/);
+ assert.equal(a.run("progressionLine({notes:'Monday template. Increase by 2.5 lb e.g. on rows. Use approx. 5 lb per hand.'})"),'Increase by 2.5 lb e.g. on rows. Use approx. 5 lb per hand.');
 });
