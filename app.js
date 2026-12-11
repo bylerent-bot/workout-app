@@ -1098,7 +1098,7 @@ async function renderRivalry(){
     if(board.length<2)h+=`<div class="card"><div class="label lit" style="margin-bottom:6px">Friends</div><div style="color:var(--dim);font-size:14px">Your friends will appear here when they connect.</div></div>`;
     board.forEach((p,i)=>{
       const pts=p[key]||0;
-      h+=`<section class="leader" style="--player:${colorOf[p.pid]}"><div class="player">
+      h+=`<section class="leader${i===0&&pts>0?' first':''}${p.pid===me.pid?' me':''}" style="--player:${colorOf[p.pid]}"><div class="player">
         <div class="rank">${String(i+1).padStart(2,'0')}</div>
         <div class="avatar">${esc((p.name||p.pid).slice(0,2).toUpperCase())}</div>
         <div class="pname">${esc(p.name||p.pid)}<small>${[p.pid===me.pid?'THAT\'S YOU':'',p.wl&&(p.wl.w||p.wl.l)?`${p.wl.w}-${p.wl.l} WEEKS`:''].filter(Boolean).join(' · ')}</small></div>
