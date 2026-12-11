@@ -1,6 +1,6 @@
 # Bar Fight
 
-A mobile training app with workout logging, coaching and a friends leaderboard. The redesign puts the next workout first and uses a quiet neutral-and-green interface.
+A mobile training app with workout logging, coaching and a friends leaderboard. The Fight Night design puts the next workout first on a bright white interface with one red for actions, green for done and gold for first place.
 
 ## Preview
 
@@ -16,7 +16,7 @@ A fresh local preview is not connected to production. Test logs stay in that bro
 
 - `index.html`: application shell and navigation containers.
 - `app.js`: rendering, workout state and existing service integration.
-- `styles.css`: current interface.
+- `styles.css`: current interface. The Fight Night bright layer sits at the end of the file.
 - `legacy.css`: layout compatibility for nutrition, reviews, equipment and achievements.
 - `boot.js`: startup and service worker registration.
 - `sw.js`: versioned offline shell, network-first session data.
